@@ -39,7 +39,7 @@ import state_store
 
 OPTIONS = Path("/data/options.json")
 STATE = Path("/data/state.json")
-APP_VERSION = "2.3.4"
+APP_VERSION = "2.4.0"
 SUPERVISOR = "http://supervisor/"
 HA_WS = "ws://supervisor/core/websocket"
 HA_CONFIG_ENTRIES = Path("/homeassistant/.storage/core.config_entries")
@@ -595,6 +595,7 @@ def _run():
         started = time.monotonic()
         try:
             opts = read_options()
+            LOG.setLevel(getattr(logging, opts["log_level"].upper()))
             sync_once(opts)
             sync_interval = opts["sync_interval"]
         except KeyboardInterrupt:
