@@ -47,6 +47,13 @@ class OptionLoaderTests(unittest.TestCase):
         self.assertTrue(options["discover_ecovacs_devices"])
         self.assertEqual(options["homeconnect_local_monitor_prefix"], "Home Connect Local: ")
 
+    def test_log_level_default_normalization_and_validation(self):
+        credentials = {"kuma_url": "https://kuma.example.test", "kuma_username": "synthetic", "kuma_password": "synthetic"}
+        self.assertEqual(option_loader.load_options(self.write_options(credentials))["log_level"], "info")
+        self.assertEqual(option_loader.load_options(self.write_options({**credentials, "log_level": "DEBUG"}))["log_level"], "debug")
+        with self.assertRaisesRegex(ValueError, "log_level"):
+            option_loader.load_options(self.write_options({**credentials, "log_level": "invalid"}))
+
     def test_requires_kuma_credentials(self):
         path = self.write_options({"kuma_url": "https://kuma.example.test"})
 

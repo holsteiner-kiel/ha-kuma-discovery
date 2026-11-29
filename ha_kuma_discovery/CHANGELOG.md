@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Configure app log verbosity with `log_level` (`debug`, `info`, `warning`, or `error`).
+- Document five-minute synchronization and its effect on Push grace and heartbeat timing.
+
 ## 2.3.4
 
 ### Fixed

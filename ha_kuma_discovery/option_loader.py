@@ -15,6 +15,10 @@ def load_options(options_path: Path) -> Dict[str, Any]:
         raise RuntimeError("Missing required option(s): " + ", ".join(missing))
 
     data["kuma_url"] = str(data["kuma_url"]).rstrip("/")
+    level = str(data.get("log_level", "info")).strip().lower()
+    if level not in {"debug", "info", "warning", "error"}:
+        raise ValueError("log_level must be debug, info, warning, or error")
+    data["log_level"] = level
     data["sync_interval"] = max(20, int(data.get("sync_interval", 60)))
     data["heartbeat_interval"] = max(
         data["sync_interval"] + 30,

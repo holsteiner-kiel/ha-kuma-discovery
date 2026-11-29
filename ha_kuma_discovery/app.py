@@ -595,6 +595,7 @@ def _run():
         started = time.monotonic()
         try:
             opts = read_options()
+            LOG.setLevel(getattr(logging, opts["log_level"].upper()))
             sync_once(opts)
             sync_interval = opts["sync_interval"]
         except KeyboardInterrupt:

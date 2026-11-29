@@ -30,6 +30,21 @@ before this first sync cannot always be matched to its old Kuma monitor and may
 need a one-time manual rename in Kuma. The app does not guess such associations
 and never deletes stale monitors automatically.
 
+## Synchronization and logging
+
+The existing `sync_interval` controls how often Discovery reads Home Assistant and evaluates state-based Push monitors. Ping monitors use their own intervals. For a lower request rate, an example configuration is:
+
+```yaml
+sync_interval: 300
+heartbeat_interval: 1200
+push_down_grace_cycles: 3
+log_level: info
+```
+
+With these settings, three consecutive DOWN observations can take approximately 10–15 minutes from an actual failure; recovery is reported on the next successful sync. Unchanged Push states are refreshed halfway through the heartbeat window, on the next sync; missed cycles or long delays can still cause Kuma to time out. A longer heartbeat window also delays detection of Discovery outages. Choose these values based on how quickly alerts are needed.
+
+`log_level` accepts `debug`, `info` (default), `warning`, and `error`; it controls the app logger and takes effect when options are read. Debug output may contain device details, so review logs before sharing. Existing configurations keep the previous defaults.
+
 ## Heartbeat behavior
 
 With the default configuration:

@@ -62,6 +62,7 @@ options:
   discover_zigbee2mqtt_devices: true
   discover_mqtt_devices: true
 
+  log_level: info
   sync_interval: 60
   heartbeat_interval: 180
   shelly_ping_interval: 60
@@ -153,6 +154,7 @@ schema:
   discover_zigbee2mqtt_devices: bool
   discover_mqtt_devices: bool
 
+  log_level: list(debug|info|warning|error)
   sync_interval: int
   heartbeat_interval: int
   shelly_ping_interval: int
