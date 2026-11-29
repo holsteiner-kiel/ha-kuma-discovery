@@ -1,4 +1,4 @@
-# HA Kuma Discovery 2.3.2
+# HA Kuma Discovery 2.4.0
 
 ![HA Kuma Discovery](logo.png)
 

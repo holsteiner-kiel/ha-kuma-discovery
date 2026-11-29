@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0
 
 ### Added
 - Configure app log verbosity with `log_level` (`debug`, `info`, `warning`, or `error`).
