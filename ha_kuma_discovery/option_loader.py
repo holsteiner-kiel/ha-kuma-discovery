@@ -5,6 +5,72 @@ from pathlib import Path
 from typing import Any, Dict
 
 
+DEFAULT_PING_INTERVAL = 60
+DEFAULT_MAX_RETRIES = 2
+
+# Integrations whose devices are monitored with Kuma Ping monitors.
+PING_INTEGRATIONS = (
+    "shelly", "unifi", "fritz", "fully_kiosk", "homematic_ip", "e3dc",
+    "overkiz", "hue", "smlight", "stiebel_eltron", "synology",
+    "airgradient", "homeconnect_local", "ecovacs", "esphome",
+)
+
+# Override name -> (internal option key, default Kuma monitor name prefix).
+MONITOR_PREFIXES = {
+    "addons": ("monitor_prefix", "HA Add-on: "),
+    "airgradient": ("airgradient_monitor_prefix", "AirGradient: "),
+    "aquael_heater": ("aquael_heater_monitor_prefix", "Aquael Heater: "),
+    "e3dc": ("e3dc_monitor_prefix", "E3DC: "),
+    "ecovacs": ("ecovacs_monitor_prefix", "Ecovacs: "),
+    "esphome": ("esphome_monitor_prefix", "ESPHome: "),
+    "fritz": ("fritz_monitor_prefix", "FRITZ!: "),
+    "fully_kiosk": ("fully_kiosk_monitor_prefix", "Fully Kiosk: "),
+    "homeconnect": ("homeconnect_monitor_prefix", "Home Connect: "),
+    "homeconnect_local": ("homeconnect_local_monitor_prefix", "Home Connect Local: "),
+    "homematic_ip": ("homematic_ip_monitor_prefix", "Homematic IP: "),
+    "hue": ("hue_monitor_prefix", "Hue: "),
+    "matter": ("matter_monitor_prefix", "Matter: "),
+    "mqtt": ("mqtt_monitor_prefix", "MQTT: "),
+    "overkiz": ("overkiz_monitor_prefix", "Somfy: "),
+    "shelly": ("shelly_monitor_prefix", "Shelly: "),
+    "smlight": ("smlight_monitor_prefix", "SMLIGHT: "),
+    "stiebel_eltron": ("stiebel_eltron_monitor_prefix", "Stiebel Eltron: "),
+    "synology": ("synology_monitor_prefix", "Synology: "),
+    "unifi": ("unifi_monitor_prefix", "UniFi: "),
+    "zigbee2mqtt": ("zigbee2mqtt_monitor_prefix", "Zigbee2MQTT: "),
+}
+
+INTEGRATION_NAMES = tuple(sorted(MONITOR_PREFIXES))
+
+
+def _load_overrides(raw) -> Dict[str, Dict[str, Any]]:
+    """Validate ``integration_overrides`` and index it by integration name."""
+    if not isinstance(raw, list):
+        raise ValueError("integration_overrides must be a list")
+    overrides: Dict[str, Dict[str, Any]] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("integration_overrides entries must be objects")
+        name = str(item.get("integration") or "").strip()
+        if name not in MONITOR_PREFIXES:
+            raise ValueError(f"integration_overrides: unknown integration {name!r}")
+        if name in overrides:
+            raise ValueError(f"integration_overrides: {name!r} is listed twice")
+        if name not in PING_INTEGRATIONS and (
+            "ping_interval" in item or "max_retries" in item
+        ):
+            raise ValueError(
+                f"integration_overrides: {name!r} uses Push monitors; "
+                "only monitor_prefix can be overridden"
+            )
+        overrides[name] = {
+            key: item[key]
+            for key in ("ping_interval", "max_retries", "monitor_prefix")
+            if item.get(key) is not None
+        }
+    return overrides
+
+
 def load_options(options_path: Path) -> Dict[str, Any]:
     with options_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
@@ -25,43 +91,21 @@ def load_options(options_path: Path) -> Dict[str, Any]:
         int(data.get("heartbeat_interval", 180)),
     )
 
-    for name in (
-        "shelly", "unifi", "fritz", "fully_kiosk", "homematic_ip", "e3dc",
-        "overkiz", "hue", "smlight", "stiebel_eltron", "synology",
-        "airgradient", "homeconnect_local", "ecovacs", "esphome",
-    ):
+    data["ping_interval"] = max(20, int(data.get("ping_interval", DEFAULT_PING_INTERVAL)))
+    data["max_retries"] = max(0, int(data.get("max_retries", DEFAULT_MAX_RETRIES)))
+    overrides = _load_overrides(data.get("integration_overrides") or [])
+
+    # Expand into the per-integration keys the integration modules read.
+    for name in PING_INTEGRATIONS:
+        override = overrides.get(name, {})
         data[f"{name}_ping_interval"] = max(
-            20, int(data.get(f"{name}_ping_interval", 60))
+            20, int(override.get("ping_interval", data["ping_interval"]))
         )
         data[f"{name}_max_retries"] = max(
-            0, int(data.get(f"{name}_max_retries", 2))
+            0, int(override.get("max_retries", data["max_retries"]))
         )
-
-    prefixes = {
-        "airgradient_monitor_prefix": "AirGradient: ",
-        "aquael_heater_monitor_prefix": "Aquael Heater: ",
-        "homeconnect_local_monitor_prefix": "Home Connect Local: ",
-        "homeconnect_monitor_prefix": "Home Connect: ",
-        "ecovacs_monitor_prefix": "Ecovacs: ",
-        "monitor_prefix": "HA Add-on: ",
-        "shelly_monitor_prefix": "Shelly: ",
-        "unifi_monitor_prefix": "UniFi: ",
-        "fritz_monitor_prefix": "FRITZ!: ",
-        "fully_kiosk_monitor_prefix": "Fully Kiosk: ",
-        "homematic_ip_monitor_prefix": "Homematic IP: ",
-        "matter_monitor_prefix": "Matter: ",
-        "e3dc_monitor_prefix": "E3DC: ",
-        "overkiz_monitor_prefix": "Somfy: ",
-        "hue_monitor_prefix": "Hue: ",
-        "smlight_monitor_prefix": "SMLIGHT: ",
-        "stiebel_eltron_monitor_prefix": "Stiebel Eltron: ",
-        "synology_monitor_prefix": "Synology: ",
-        "esphome_monitor_prefix": "ESPHome: ",
-        "zigbee2mqtt_monitor_prefix": "Zigbee2MQTT: ",
-        "mqtt_monitor_prefix": "MQTT: ",
-    }
-    for name, default in prefixes.items():
-        data[name] = str(data.get(name, default))
+    for name, (key, default) in MONITOR_PREFIXES.items():
+        data[key] = str(overrides.get(name, {}).get("monitor_prefix", default))
 
     data["push_down_grace_cycles"] = max(
         1, int(data.get("push_down_grace_cycles", 3))

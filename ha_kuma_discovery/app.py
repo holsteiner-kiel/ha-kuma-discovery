@@ -11,7 +11,7 @@ from uptime_kuma_api import UptimeKumaApi
 
 from kuma_monitor import get_default_notification_ids, kuma_call, kuma_session, normalize_items
 import option_loader
-import options_snapshot
+import options_migration
 import registry
 import state_store
 from runtime import LOG, Runtime
@@ -21,6 +21,7 @@ OPTIONS = Path("/data/options.json")
 STATE = Path("/data/state.json")
 # Injected at image build time from config.yaml (BUILD_VERSION); single source of truth.
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
+MIGRATION_RESTART_GRACE = 120
 
 
 def read_options() -> Dict[str, Any]:
@@ -92,13 +93,21 @@ def _run(rt: Runtime):
         format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
     )
     LOG.info("Starting HA Kuma Discovery %s", APP_VERSION)
+    try:
+        if options_migration.migrate(rt, OPTIONS, LOG):
+            # The Supervisor stops this container for the requested restart. If
+            # that does not happen, carry on: options are re-read every cycle.
+            time.sleep(MIGRATION_RESTART_GRACE)
+    except Exception as exc:
+        # Monitoring continues with the current options; the snapshot stays for a retry.
+        LOG.warning("Options migration failed (%s); continuing with current options",
+                    type(exc).__name__)
 
     while True:
         started = time.monotonic()
         try:
             opts = read_options()
             LOG.setLevel(getattr(logging, opts["log_level"].upper()))
-            options_snapshot.save_snapshot(opts, LOG)
             sync_once(opts, rt)
             sync_interval = opts["sync_interval"]
         except KeyboardInterrupt:

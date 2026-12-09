@@ -30,6 +30,64 @@ before this first sync cannot always be matched to its old Kuma monitor and may
 need a one-time manual rename in Kuma. The app does not guess such associations
 and never deletes stale monitors automatically.
 
+## Ping intervals, retries and monitor names (3.0.0)
+
+`ping_interval` (seconds, minimum 20) and `max_retries` (minimum 0) apply to
+every Ping monitor. Set different values or another monitor name prefix for
+single integrations in `integration_overrides`; omitted fields keep the global
+value or the default prefix.
+
+```yaml
+ping_interval: 60
+max_retries: 2
+integration_overrides:
+  - integration: e3dc
+    ping_interval: 300
+  - integration: shelly
+    max_retries: 4
+  - integration: addons
+    monitor_prefix: "App: "
+```
+
+Ping integrations (all three fields): `shelly`, `unifi`, `fritz`, `fully_kiosk`, `homematic_ip`, `e3dc`, `overkiz`, `hue`, `smlight`, `stiebel_eltron`, `synology`, `airgradient`, `homeconnect_local`, `ecovacs`, `esphome`.
+Push integrations (`monitor_prefix` only): `addons`, `aquael_heater`, `homeconnect`, `matter`, `mqtt`, `zigbee2mqtt`.
+
+| Integration | Default prefix |
+|---|---|
+| `addons` | `HA Add-on: ` |
+| `airgradient` | `AirGradient: ` |
+| `aquael_heater` | `Aquael Heater: ` |
+| `e3dc` | `E3DC: ` |
+| `ecovacs` | `Ecovacs: ` |
+| `esphome` | `ESPHome: ` |
+| `fritz` | `FRITZ!: ` |
+| `fully_kiosk` | `Fully Kiosk: ` |
+| `homeconnect` | `Home Connect: ` |
+| `homeconnect_local` | `Home Connect Local: ` |
+| `homematic_ip` | `Homematic IP: ` |
+| `hue` | `Hue: ` |
+| `matter` | `Matter: ` |
+| `mqtt` | `MQTT: ` |
+| `overkiz` | `Somfy: ` |
+| `shelly` | `Shelly: ` |
+| `smlight` | `SMLIGHT: ` |
+| `stiebel_eltron` | `Stiebel Eltron: ` |
+| `synology` | `Synology: ` |
+| `unifi` | `UniFi: ` |
+| `zigbee2mqtt` | `Zigbee2MQTT: ` |
+
+### Updating from 2.x
+
+3.0.0 replaces the former `<integration>_ping_interval`, `<integration>_max_retries`
+and `<integration>_monitor_prefix` options. Version 2.5.0 records their values in
+`/data/options_snapshot.json`; on its first start 3.0.0 converts customized values
+into `ping_interval`, `max_retries` and `integration_overrides`, saves them in the
+app configuration and restarts once. The most common old value becomes the global
+value. Without a snapshot (update directly from a version before 2.5.0) the
+defaults apply; if you had changed these options, set them again in the new form.
+The migration never overwrites `ping_interval`, `max_retries` or
+`integration_overrides` that were already changed after the update.
+
 ## Synchronization and logging
 
 The existing `sync_interval` controls how often Discovery reads Home Assistant and evaluates state-based Push monitors. Ping monitors use their own intervals. For a lower request rate, an example configuration is:
@@ -183,9 +241,6 @@ integration or empty device registry is a normal no-op, even when enabled.
 
 ```yaml
 discover_airgradient_devices: true
-airgradient_ping_interval: 60
-airgradient_max_retries: 2
-airgradient_monitor_prefix: "AirGradient: "
 ```
 
 Existing Ping monitors are reused and their hosts updated when HA changes the

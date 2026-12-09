@@ -25,8 +25,8 @@ class OptionLoaderTests(unittest.TestCase):
             "kuma_password": "synthetic",
             "sync_interval": 1,
             "heartbeat_interval": 1,
-            "shelly_ping_interval": 1,
-            "shelly_max_retries": -1,
+            "ping_interval": 1,
+            "max_retries": -1,
             "ignore_slugs": " one, two , ,one ",
             "ecovacs_ignore": " ecovacs-1, ecovacs-2 , ,ecovacs-1 ",
         })
