@@ -11,6 +11,7 @@ from uptime_kuma_api import UptimeKumaApi
 
 from kuma_monitor import get_default_notification_ids, kuma_call, kuma_session, normalize_items
 import option_loader
+import options_snapshot
 import registry
 import state_store
 from runtime import LOG, Runtime
@@ -97,6 +98,7 @@ def _run(rt: Runtime):
         try:
             opts = read_options()
             LOG.setLevel(getattr(logging, opts["log_level"].upper()))
+            options_snapshot.save_snapshot(opts, LOG)
             sync_once(opts, rt)
             sync_interval = opts["sync_interval"]
         except KeyboardInterrupt:

@@ -8,6 +8,9 @@ No change in configuration or monitoring behavior.
 - Internal restructuring: `app.py` shrank from about 620 to about 125 lines. The 40 wrapper functions moved into `registry.py`, and every integration adapter receives the shared `Runtime` (`runtime.py`) explicitly instead of reading module globals.
 - `registry.INTEGRATIONS` is the single list of integrations and the options that enable them; the sync loop iterates it.
 
+### Preparation for 3.0.0
+- Each cycle records the per-integration ping interval, retry and monitor prefix options in `/data/options_snapshot.json` (no credentials). 3.0.0 replaces these options and migrates your values from this file, so **run 2.5.0 at least once before updating to 3.0.0**.
+
 ### Development
 - Tests use one shared `Runtime` with fakes instead of patching `app` attributes.
 - The cycle tests derive the integration list from the registry, so new integrations are covered automatically (Aquael Heater was previously missing from that check).
