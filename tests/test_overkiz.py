@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeHAWebSocket:
@@ -23,20 +23,20 @@ class FakeHAWebSocket:
 
 class OverkizIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.original_websocket = app.HAWebSocket
-        self.original_storage = app.HA_CONFIG_ENTRIES
-        app.HAWebSocket = FakeHAWebSocket
-        self.addCleanup(setattr, app, "HAWebSocket", self.original_websocket)
-        self.addCleanup(setattr, app, "HA_CONFIG_ENTRIES", self.original_storage)
+        self.original_websocket = RT.ha_websocket
+        self.original_storage = RT.config_entries_path
+        RT.ha_websocket = FakeHAWebSocket
+        self.addCleanup(setattr, RT, "ha_websocket", self.original_websocket)
+        self.addCleanup(setattr, RT, "config_entries_path", self.original_storage)
 
     def test_absent_integration_is_a_clean_noop(self):
         FakeHAWebSocket.responses = {
             "config_entries/get": [], "config/device_registry/list": [],
             "config/entity_registry/list": [], "get_states": [],
         }
-        app.HA_CONFIG_ENTRIES = Path("missing-synthetic-storage")
+        RT.config_entries_path = Path("missing-synthetic-storage")
         with self.assertNoLogs(app.LOG, level="WARNING"):
-            self.assertEqual(app.discover_overkiz_devices(), {})
+            self.assertEqual(registry.discover_overkiz_devices(RT), {})
 
     def test_discovers_hub_and_native_child_without_duplicate_hub(self):
         FakeHAWebSocket.responses = {
@@ -68,11 +68,10 @@ class OverkizIntegrationTests(unittest.TestCase):
             "get_states": [{"entity_id": "cover.living_room", "state": "open"}],
         }
 
-        with patch.object(
-            app, "_config_entry_hosts_from_storage",
+        with patch.object(RT, "config_entry_hosts",
             return_value={"entry-1": "gateway.example.test:8443"},
         ):
-            data = app.discover_overkiz_devices()
+            data = registry.discover_overkiz_devices(RT)
 
         self.assertEqual(data["hub"]["name"], "Tahoma Switch")
         self.assertEqual(data["hub"]["host"], "gateway.example.test")
@@ -102,7 +101,7 @@ class OverkizIntegrationTests(unittest.TestCase):
             "kuma_url": "http://example.invalid", "verify_ssl": True,
         }
 
-        app.integration_overkiz.sync_overkiz_devices(
+        registry.integration_overkiz.sync_overkiz_devices(
             opts, Mock(), [], [9], state, lambda: data, ping, push,
             lambda *_: (True, 0), send, logging.getLogger("test-overkiz"),
         )

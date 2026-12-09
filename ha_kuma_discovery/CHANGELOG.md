@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.5.0
+
+No change in configuration or monitoring behavior.
+
+### Changed
+- Internal restructuring: `app.py` shrank from about 620 to about 125 lines. The 40 wrapper functions moved into `registry.py`, and every integration adapter receives the shared `Runtime` (`runtime.py`) explicitly instead of reading module globals.
+- `registry.INTEGRATIONS` is the single list of integrations and the options that enable them; the sync loop iterates it.
+
+### Development
+- Tests use one shared `Runtime` with fakes instead of patching `app` attributes.
+- The cycle tests derive the integration list from the registry, so new integrations are covered automatically (Aquael Heater was previously missing from that check).
+
 ## 2.4.2
 
 ### Fixed

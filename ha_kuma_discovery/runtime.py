@@ -37,7 +37,7 @@ class Runtime:
         config_entries_path: Path = HA_CONFIG_ENTRIES,
         http: requests.Session | None = None,
         supervisor_url: str = ha_client.SUPERVISOR,
-        clock: Callable[[], float] = time.time,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.log = log
         self.ha_websocket = ha_websocket
@@ -45,7 +45,8 @@ class Runtime:
         # Headers (especially SUPERVISOR_TOKEN) remain request-local.
         self.http = http or requests.Session()
         self.supervisor_url = supervisor_url
-        self.clock = clock
+        # Resolve time.time at call time so it stays patchable in tests.
+        self.clock = clock or (lambda: time.time())
         # Instance attributes so tests can replace them per runtime.
         self.ensure_push_monitor = kuma_monitor.ensure_push_monitor
         self.ensure_ping_monitor = kuma_monitor.ensure_ping_monitor

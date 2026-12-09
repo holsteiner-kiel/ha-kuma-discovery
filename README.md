@@ -27,6 +27,12 @@ Keep a backup of the existing add-on configuration and data. A repository instal
 - [Configuration and operation](ha_kuma_discovery/DOCS.md)
 - [Changelog](ha_kuma_discovery/CHANGELOG.md)
 
+## Adding an integration
+
+1. Create `ha_kuma_discovery/integration_<name>.py` with a `discover_…` and a `sync_…` function. Pass all I/O in as arguments.
+2. Add the adapters `discover_<name>(rt)` and `sync_<name>(rt, opts, api, monitors, default_notification_ids, state)` to `registry.py`, plus one entry in `INTEGRATIONS` with the option(s) that enable it.
+3. Add the options to `config.yaml` (`options` and `schema`) and `option_loader.py`, and tests in `tests/test_<name>.py`.
+
 ## Validation
 
 GitHub Actions runs the automated test suite (`tests/`) plus Python compilation,

@@ -9,7 +9,7 @@ from typing import Any, Dict
 
 from uptime_kuma_api import UptimeKumaApi
 
-import kuma_monitor
+from kuma_monitor import get_default_notification_ids, kuma_call, kuma_session, normalize_items
 import option_loader
 import registry
 import state_store
@@ -34,19 +34,22 @@ def save_state(state: Dict[str, Any]) -> None:
     state_store.save_state(state, STATE, LOG)
 
 
-def sync_once(opts, rt: Runtime, integrations=registry.INTEGRATIONS, api_factory=UptimeKumaApi):
+def sync_once(opts, rt: Runtime, integrations=None, api_factory=None):
+    # Resolved at call time so tests can patch the module attributes.
+    integrations = registry.INTEGRATIONS if integrations is None else integrations
+    api_factory = api_factory or UptimeKumaApi
     state = load_state()
     try:
-        with kuma_monitor.kuma_session(opts, api_factory=api_factory) as api:
-            kuma_monitor.kuma_call(
+        with kuma_session(opts, api_factory=api_factory) as api:
+            kuma_call(
                 "authentication/login", api.login,
                 opts["kuma_username"], opts["kuma_password"],
                 _log_duration=True,
             )
-            monitors = kuma_monitor.normalize_items(kuma_monitor.kuma_call(
+            monitors = normalize_items(kuma_call(
                 "fetching monitors", api.get_monitors, _log_duration=True,
             ))
-            default_notification_ids = kuma_monitor.get_default_notification_ids(api)
+            default_notification_ids = get_default_notification_ids(api)
             failed = []
             completed = 0
             timings = []

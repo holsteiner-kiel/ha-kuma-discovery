@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class ShellyIntegrationTests(unittest.TestCase):
@@ -40,8 +40,8 @@ class ShellyIntegrationTests(unittest.TestCase):
             ],
         ]
 
-        with patch.object(app, "HAWebSocket", return_value=websocket):
-            devices = app.discover_shelly_devices()
+        with patch.object(RT, "ha_websocket", return_value=websocket):
+            devices = registry.discover_shelly_devices(RT)
 
         self.assertEqual(len(devices), 1)
         self.assertEqual(devices[0]["device_id"], "host:192.0.2.10")
@@ -64,9 +64,9 @@ class ShellyIntegrationTests(unittest.TestCase):
         ]
         state = {}
 
-        with patch.object(app, "discover_shelly_devices", return_value=devices), \
-             patch.object(app, "ensure_ping_monitor") as ensure:
-            app.sync_shelly(opts, object(), [], [7], state)
+        with patch.object(registry, "discover_shelly_devices", return_value=devices), \
+             patch.object(RT, "ensure_ping_monitor") as ensure:
+            registry.sync_shelly(RT, opts, object(), [], [7], state)
 
         ensure.assert_called_once()
         self.assertEqual(ensure.call_args.kwargs["identity"], "shelly:host:shelly-one.local")

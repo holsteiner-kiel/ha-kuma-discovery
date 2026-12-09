@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class StableMonitorIdentityTests(unittest.TestCase):
@@ -37,7 +37,7 @@ class StableMonitorIdentityTests(unittest.TestCase):
         api.get_monitors.return_value = [renamed]
         monitors = [old]
 
-        result = app.ensure_push_monitor(
+        result = RT.ensure_push_monitor(
             api, monitors, "Matter: New name", 180, [],
             state=state, identity="matter:device-1",
         )
@@ -73,7 +73,7 @@ class StableMonitorIdentityTests(unittest.TestCase):
         api = Mock()
         api.get_monitors.return_value = [renamed]
 
-        result = app.ensure_ping_monitor(
+        result = RT.ensure_ping_monitor(
             api, [old], "ESPHome: New name", "new.example", 60, 2, [],
             state=state, identity="esphome:entry-1",
         )
@@ -98,7 +98,7 @@ class StableMonitorIdentityTests(unittest.TestCase):
         state = {}
         api = Mock()
 
-        result = app.ensure_ping_monitor(
+        result = RT.ensure_ping_monitor(
             api, [monitor], monitor["name"], monitor["hostname"], 60, 2, [],
             state=state, identity="shelly:device-1",
         )
@@ -133,7 +133,7 @@ class StableMonitorIdentityTests(unittest.TestCase):
         api = Mock()
         api.get_monitors.return_value = [renamed]
 
-        app.ensure_push_monitor(
+        RT.ensure_push_monitor(
             api, [old], "Hue: New name", 180, [],
             state=state, identity="hue_device:device-1",
         )
@@ -165,7 +165,7 @@ class StableMonitorIdentityTests(unittest.TestCase):
         api.edit_monitor.side_effect = TimeoutError("synthetic secret")
 
         with self.assertRaises(TimeoutError):
-            app.ensure_push_monitor(
+            RT.ensure_push_monitor(
                 api, [old], "MQTT: New name", 180, [],
                 state=state, identity="mqtt_devices:device-1",
             )

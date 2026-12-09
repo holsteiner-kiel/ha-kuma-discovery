@@ -2,7 +2,7 @@
 import logging
 import unittest
 from unittest.mock import Mock, patch
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeWS:
@@ -14,9 +14,9 @@ class FakeWS:
 
 class HueIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.old = app.HAWebSocket
-        app.HAWebSocket = FakeWS
-        self.addCleanup(setattr, app, "HAWebSocket", self.old)
+        self.old = RT.ha_websocket
+        RT.ha_websocket = FakeWS
+        self.addCleanup(setattr, RT, "ha_websocket", self.old)
 
     def test_absent_integration_is_clean_noop(self):
         FakeWS.responses = {
@@ -25,7 +25,7 @@ class HueIntegrationTests(unittest.TestCase):
             "config/entity_registry/list": [],
             "get_states": [],
         }
-        self.assertEqual(app.discover_hue(), {})
+        self.assertEqual(registry.discover_hue(RT), {})
 
     def test_bridge_and_physical_child_are_discovered(self):
         FakeWS.responses = {
@@ -41,8 +41,8 @@ class HueIntegrationTests(unittest.TestCase):
             ],
             "get_states": [{"entity_id": "light.desk", "state": "unavailable"}, {"entity_id": "sensor.desk_zigbee_connectivity", "state": "connected"}],
         }
-        with patch.object(app, "_config_entry_hosts_from_storage", return_value={"hue-1": "bridge.example.test"}):
-            data = app.discover_hue()
+        with patch.object(RT, "config_entry_hosts", return_value={"hue-1": "bridge.example.test"}):
+            data = registry.discover_hue(RT)
         self.assertEqual(data["bridges"][0]["host"], "bridge.example.test")
         self.assertEqual([d["device_id"] for d in data["children"]], ["light-1"])
         self.assertTrue(data["children"][0]["up"])
@@ -55,7 +55,7 @@ class HueIntegrationTests(unittest.TestCase):
             "config/entity_registry/list": [{"entity_id": "light.desk", "device_id": "light-1", "config_entry_id": "hue-1", "platform": "hue"}, {"entity_id": "sensor.desk_zigbee_connectivity", "device_id": "light-1", "config_entry_id": "hue-1", "platform": "hue", "translation_key": "zigbee_connectivity"}],
             "get_states": [{"entity_id": "light.desk", "state": "on"}, {"entity_id": "sensor.desk_zigbee_connectivity", "state": "connectivity_issue"}],
         }
-        with patch.object(app, "_config_entry_hosts_from_storage", return_value={}): data = app.discover_hue()
+        with patch.object(RT, "config_entry_hosts", return_value={}): data = registry.discover_hue(RT)
         self.assertFalse(data["children"][0]["up"])
         self.assertEqual(data["children"][0]["connectivity_state"], "connectivity_issue")
 
@@ -66,7 +66,7 @@ class HueIntegrationTests(unittest.TestCase):
             "config/entity_registry/list": [{"entity_id": "light.desk", "device_id": "light-1", "config_entry_id": "hue-1", "platform": "hue"}, {"entity_id": "sensor.desk_zigbee_connectivity", "device_id": "light-1", "config_entry_id": "hue-1", "platform": "hue", "translation_key": "zigbee_connectivity"}],
             "get_states": [{"entity_id": "light.desk", "state": "on"}],
         }
-        with patch.object(app, "_config_entry_hosts_from_storage", return_value={}): data = app.discover_hue()
+        with patch.object(RT, "config_entry_hosts", return_value={}): data = registry.discover_hue(RT)
         self.assertFalse(data["children"][0]["up"])
         self.assertEqual(data["children"][0]["connectivity_state"], "unknown")
 
@@ -74,7 +74,7 @@ class HueIntegrationTests(unittest.TestCase):
         data = {"bridges": [{"entry_id": "hue-1", "name": "Bridge", "host": "bridge.example.test", "title": "Example"}], "children": [{"device_id": "light-1", "name": "Desk Light", "manufacturer": "Philips", "model": "Synthetic", "up": True, "available_entities": 1, "checked_entities": 1, "sample_entity": "light.desk"}]}
         opts = {"discover_hue_bridge": True, "discover_hue_devices": True, "hue_monitor_prefix": "Hue: ", "hue_ping_interval": 60, "hue_max_retries": 2, "heartbeat_interval": 180, "sync_interval": 60, "push_down_grace_cycles": 3, "kuma_url": "http://example.invalid", "verify_ssl": True}
         ping, push, send, state = Mock(), Mock(return_value={"id": 7}), Mock(), {}
-        app.integration_hue.sync_hue(opts, Mock(), [], [], state, lambda **_: data, ping, push, lambda *_: (True, 0), send, logging.getLogger("test-hue"))
+        registry.integration_hue.sync_hue(opts, Mock(), [], [], state, lambda **_: data, ping, push, lambda *_: (True, 0), send, logging.getLogger("test-hue"))
         self.assertEqual(ping.call_args.kwargs["identity"], "hue_bridge:hue-1")
         self.assertEqual(push.call_args.kwargs["identity"], "hue_device:light-1")
         self.assertEqual(list(state["hue"]["devices"]), ["light-1"])

@@ -374,17 +374,16 @@ def sync_mqtt_devices(rt, opts, api, monitors, default_notification_ids, state):
 
 class Integration(NamedTuple):
     name: str
-    enabled: Callable[[Dict[str, Any]], bool]
+    options: tuple[str, ...]  # enabled when any of these options is true
     sync: Callable[..., None]
 
-
-def _option(*keys: str) -> Callable[[Dict[str, Any]], bool]:
-    return lambda opts: any(opts[key] for key in keys)
+    def enabled(self, opts: Dict[str, Any]) -> bool:
+        return any(opts[key] for key in self.options)
 
 
 # Order matters only for log readability; integrations are independent.
 INTEGRATIONS: tuple[Integration, ...] = tuple(
-    Integration(sync.__name__, _option(*keys), sync)
+    Integration(sync.__name__, keys, sync)
     for keys, sync in (
         (("discover_addons",), sync_addons),
         (("discover_shelly",), sync_shelly),

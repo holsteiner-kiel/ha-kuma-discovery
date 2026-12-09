@@ -4,7 +4,7 @@ import logging
 import unittest
 from unittest.mock import Mock
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeHAWebSocket:
@@ -22,9 +22,9 @@ class FakeHAWebSocket:
 
 class MQTTIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.original_websocket = app.HAWebSocket
-        app.HAWebSocket = FakeHAWebSocket
-        self.addCleanup(setattr, app, "HAWebSocket", self.original_websocket)
+        self.original_websocket = RT.ha_websocket
+        RT.ha_websocket = FakeHAWebSocket
+        self.addCleanup(setattr, RT, "ha_websocket", self.original_websocket)
 
     def test_discovers_physical_zigbee_and_generic_mqtt_devices(self):
         FakeHAWebSocket.responses = {
@@ -83,7 +83,7 @@ class MQTTIntegrationTests(unittest.TestCase):
             ],
         }
 
-        data = app.discover_mqtt_physical_devices()
+        data = registry.discover_mqtt_physical_devices(RT)
 
         self.assertEqual([d["device_id"] for d in data["zigbee2mqtt"]], ["remote-1"])
         self.assertTrue(data["zigbee2mqtt"][0]["up"])
@@ -116,7 +116,7 @@ class MQTTIntegrationTests(unittest.TestCase):
         send = Mock()
         state = {}
 
-        app.integration_mqtt._sync_mqtt_device_list(
+        registry.integration_mqtt._sync_mqtt_device_list(
             opts, Mock(), [], [7], state, [device], "MQTT: ", "mqtt",
             ensure, debounce, send, logging.getLogger("test-mqtt"),
         )
@@ -137,7 +137,7 @@ class MQTTIntegrationTests(unittest.TestCase):
             "mqtt_monitor_prefix": "MQTT: ",
         }
 
-        app.integration_mqtt.sync_mqtt_devices(
+        registry.integration_mqtt.sync_mqtt_devices(
             opts, Mock(), [], [7], {}, lambda: data, sync_list,
         )
 

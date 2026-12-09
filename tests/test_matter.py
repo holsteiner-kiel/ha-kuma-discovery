@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeHAWebSocket:
@@ -21,9 +21,9 @@ class FakeHAWebSocket:
 
 class MatterIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.original_websocket = app.HAWebSocket
-        app.HAWebSocket = FakeHAWebSocket
-        self.addCleanup(setattr, app, "HAWebSocket", self.original_websocket)
+        self.original_websocket = RT.ha_websocket
+        RT.ha_websocket = FakeHAWebSocket
+        self.addCleanup(setattr, RT, "ha_websocket", self.original_websocket)
 
     def test_absent_integration_is_a_clean_noop(self):
         FakeHAWebSocket.responses = {
@@ -33,7 +33,7 @@ class MatterIntegrationTests(unittest.TestCase):
             "get_states": [],
         }
         with self.assertNoLogs(app.LOG, level="WARNING"):
-            self.assertEqual(app.discover_matter_devices(), [])
+            self.assertEqual(registry.discover_matter_devices(RT), [])
 
     def test_availability_uses_enabled_stateful_native_entities(self):
         FakeHAWebSocket.responses = {
@@ -95,7 +95,7 @@ class MatterIntegrationTests(unittest.TestCase):
             ],
         }
 
-        devices = app.discover_matter_devices()
+        devices = registry.discover_matter_devices(RT)
 
         self.assertEqual([item["name"] for item in devices], ["Available Light", "Offline Plug"])
         self.assertTrue(devices[0]["up"])
@@ -125,11 +125,11 @@ class MatterIntegrationTests(unittest.TestCase):
         state = {}
         monitor = {"id": 7, "name": "Matter: Example Light", "type": "push"}
 
-        with patch.object(app, "discover_matter_devices", return_value=[device]), \
-             patch.object(app, "ensure_push_monitor", return_value=monitor) as ensure, \
-             patch.object(app, "_push_effective_up", return_value=(True, 0)), \
-             patch.object(app, "push_status_if_needed") as send:
-            app.sync_matter_devices(opts, Mock(), [], [9], state)
+        with patch.object(registry, "discover_matter_devices", return_value=[device]), \
+             patch.object(RT, "ensure_push_monitor", return_value=monitor) as ensure, \
+             patch.object(registry.push_state, "push_effective_up", return_value=(True, 0)), \
+             patch.object(RT, "push_status_if_needed") as send:
+            registry.sync_matter_devices(RT, opts, Mock(), [], [9], state)
 
         self.assertEqual(ensure.call_args.kwargs["identity"], "matter:matter-1")
         self.assertTrue(send.call_args.args[2])

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeHAWebSocket:
@@ -25,11 +25,11 @@ class FakeHAWebSocket:
 
 class FullyKioskIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.original_websocket = app.HAWebSocket
-        self.original_storage = app.HA_CONFIG_ENTRIES
-        app.HAWebSocket = FakeHAWebSocket
-        self.addCleanup(setattr, app, "HAWebSocket", self.original_websocket)
-        self.addCleanup(setattr, app, "HA_CONFIG_ENTRIES", self.original_storage)
+        self.original_websocket = RT.ha_websocket
+        self.original_storage = RT.config_entries_path
+        RT.ha_websocket = FakeHAWebSocket
+        self.addCleanup(setattr, RT, "ha_websocket", self.original_websocket)
+        self.addCleanup(setattr, RT, "config_entries_path", self.original_storage)
 
     def test_absent_integration_is_a_clean_noop(self):
         FakeHAWebSocket.responses = {
@@ -37,9 +37,9 @@ class FullyKioskIntegrationTests(unittest.TestCase):
             "config/device_registry/list": [],
             "config/area_registry/list": [],
         }
-        app.HA_CONFIG_ENTRIES = Path("missing-synthetic-storage")
+        RT.config_entries_path = Path("missing-synthetic-storage")
         with self.assertNoLogs(app.LOG, level="WARNING"):
-            self.assertEqual(app.discover_fully_kiosk_devices(), [])
+            self.assertEqual(registry.discover_fully_kiosk_devices(RT), [])
 
     def test_discovers_one_monitor_per_host_with_area_names(self):
         FakeHAWebSocket.responses = {
@@ -64,8 +64,8 @@ class FullyKioskIntegrationTests(unittest.TestCase):
         }
 
         with tempfile.TemporaryDirectory() as temp:
-            app.HA_CONFIG_ENTRIES = Path(temp) / "core.config_entries"
-            app.HA_CONFIG_ENTRIES.write_text(json.dumps({
+            RT.config_entries_path = Path(temp) / "core.config_entries"
+            RT.config_entries_path.write_text(json.dumps({
                 "data": {"entries": [
                     {"domain": "fully_kiosk", "entry_id": "entry-1",
                      "data": {"host": "tablet-one.example.test"}},
@@ -73,7 +73,7 @@ class FullyKioskIntegrationTests(unittest.TestCase):
                      "data": {"host": "tablet-two.example.test"}},
                 ]},
             }))
-            devices = app.discover_fully_kiosk_devices()
+            devices = registry.discover_fully_kiosk_devices(RT)
 
         self.assertEqual(len(devices), 2)
         self.assertEqual(
@@ -100,7 +100,7 @@ class FullyKioskIntegrationTests(unittest.TestCase):
             "fully_kiosk_max_retries": 2,
         }
 
-        app.integration_fully_kiosk.sync_fully_kiosk_devices(
+        registry.integration_fully_kiosk.sync_fully_kiosk_devices(
             opts, Mock(), [], [7], state,
             lambda: [device], ensure, logging.getLogger("test-fully-kiosk"),
         )

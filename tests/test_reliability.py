@@ -16,6 +16,15 @@ spec = importlib.util.spec_from_file_location("discovery", APP_DIRECTORY / "app.
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 
+import kuma_monitor  # noqa: E402
+import registry  # noqa: E402
+import runtime  # noqa: E402
+import requests  # noqa: E402
+import websocket  # noqa: E402
+
+# One shared runtime for all tests, mirroring the former module-level globals.
+RT = runtime.Runtime()
+
 
 class StateTests(unittest.TestCase):
     def setUp(self):
@@ -91,18 +100,9 @@ class CycleTests(unittest.TestCase):
     def run_cycle(self, failure=None, login_failure=None, disabled=False):
         opts = {'kuma_url': 'http://example.invalid', 'kuma_username': 'u',
                 'kuma_password': 'p', 'verify_ssl': True}
-        import ast
-        source = Path(app.__file__).read_text()
-        opts.update({node.slice.value: not disabled for node in ast.walk(ast.parse(source))
-                     if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-                     and isinstance(node.slice.value, str) and node.slice.value.startswith('discover_')})
-        names = ['sync_addons', 'sync_shelly', 'sync_unifi_network_devices',
-                 'sync_fritz_network_devices', 'sync_fully_kiosk_devices',
-                 'sync_homematic_ip_infrastructure', 'sync_matter_devices',
-                 'sync_e3dc_devices', 'sync_overkiz_devices', 'sync_hue',
-                 'sync_smlight_devices', 'sync_stiebel_eltron',
-                 'sync_synology_dsm', 'sync_esphome_devices', 'sync_airgradient_devices',
-                 'sync_home_connect_local', 'sync_home_connect_cloud', 'sync_ecovacs_devices', 'sync_mqtt_devices']
+        opts.update({key: not disabled for integration in registry.INTEGRATIONS
+                     for key in integration.options})
+        names = [integration.name for integration in registry.INTEGRATIONS]
         state, visited = {}, []
         with ExitStack() as stack:
             stack.enter_context(patch.object(app, 'load_state', return_value=state))
@@ -112,18 +112,18 @@ class CycleTests(unittest.TestCase):
             api.login.side_effect = login_failure
             api.get_monitors.return_value = []
             stack.enter_context(patch.object(app, 'get_default_notification_ids', return_value=[]))
-            stack.enter_context(patch.object(app.HAWebSocket, 'begin_cycle'))
-            end = stack.enter_context(patch.object(app.HAWebSocket, 'end_cycle'))
-            for name in names:
-                def sync(*args, name=name):
+            stack.enter_context(patch.object(RT.ha_websocket, 'begin_cycle'))
+            end = stack.enter_context(patch.object(RT.ha_websocket, 'end_cycle'))
+            integrations = []
+            for integration in registry.INTEGRATIONS:
+                def sync(*args, name=integration.name):
                     visited.append(name)
                     args[-1][name] = 'processed'
                     if name == 'sync_shelly' and failure:
                         raise failure
-                sync.__name__ = name
-                stack.enter_context(patch.object(app, name, sync))
+                integrations.append(integration._replace(sync=sync))
             try:
-                app.sync_once(opts)
+                app.sync_once(opts, RT, integrations=integrations)
             finally:
                 saved.assert_called_once_with(state)
                 if login_failure is None:
@@ -166,7 +166,7 @@ class CycleTests(unittest.TestCase):
     def test_kuma_operation_duration_uses_fixed_stage_only(self):
         with patch.object(app.time, 'monotonic', side_effect=[10.0, 10.25]), \
              self.assertLogs(app.LOG, level='INFO') as logs:
-            self.assertEqual(app.kuma_call('fetching monitors', lambda: 'ok',
+            self.assertEqual(kuma_monitor.kuma_call('fetching monitors', lambda: 'ok',
                                            _log_duration=True), 'ok')
         self.assertIn('fetching monitors in 0.2s', '\n'.join(logs.output))
 
@@ -174,12 +174,12 @@ class CycleTests(unittest.TestCase):
 class HeartbeatTests(unittest.TestCase):
     def push(self, state, now, up=True):
         with patch.object(app.time, 'time', return_value=now):
-            return app.push_status_if_needed('http://example.invalid',
+            return RT.push_status_if_needed('http://example.invalid',
                 {'id': 1, 'name': 'device'}, up, 'status', True, state, 180, 60)
 
     def test_coalesces_unchanged_status_and_sends_transitions(self):
         state = {}
-        with patch.object(app, 'push_status') as send:
+        with patch.object(RT, "push_status") as send:
             self.assertTrue(self.push(state, 1000))
             self.assertFalse(self.push(state, 1059))
             self.assertFalse(self.push(state, 1060))
@@ -191,7 +191,7 @@ class HeartbeatTests(unittest.TestCase):
 
     def test_failed_push_does_not_advance_success_timestamp(self):
         state = {'_push_status_cache': {'device': {'up': True, 'last_push': 1000}}}
-        with patch.object(app, 'push_status', side_effect=TimeoutError):
+        with patch.object(RT, "push_status", side_effect=TimeoutError):
             self.assertFalse(self.push(state, 1100))
         self.assertEqual(state['_push_status_cache']['device']['last_push'], 1000)
 
@@ -201,8 +201,8 @@ class HeartbeatTests(unittest.TestCase):
                 state = {'_push_status_cache': {'device': {'up': True, 'last_push': 10}}}
                 before = json.loads(json.dumps(state))
                 monitor = {'id': 1, 'name': 'device', 'active': active}
-                with patch.object(app, 'push_status') as send:
-                    self.assertFalse(app.push_status_if_needed(
+                with patch.object(RT, "push_status") as send:
+                    self.assertFalse(RT.push_status_if_needed(
                         'http://example.invalid', monitor, True, 'status',
                         True, state, 180, 60))
                     send.assert_not_called()
@@ -220,9 +220,9 @@ class HeartbeatTests(unittest.TestCase):
             sent.append(monitor['name'])
             if 'Markise' in monitor['name']:
                 raise TimeoutError('secret push token')
-        with patch.object(app, 'push_status', side_effect=send), \
+        with patch.object(RT, "push_status", side_effect=send), \
              self.assertLogs(app.LOG, level='WARNING') as logs:
-            outcomes = [app.push_status_if_needed(
+            outcomes = [RT.push_status_if_needed(
                 'http://example.invalid', m, True, 'status',
                 True, state, 180, 60) for m in monitors]
         self.assertEqual(outcomes, [False, False, True])
@@ -235,26 +235,26 @@ class HeartbeatTests(unittest.TestCase):
     def test_three_down_cycles_and_immediate_recovery(self):
         state = {}
         for count in (1, 2, 3):
-            self.assertEqual(app._push_effective_up(state, 'mqtt', 'id', False, 3),
+            self.assertEqual(registry.push_state.push_effective_up(state, 'mqtt', 'id', False, 3),
                              (count < 3, count))
-        self.assertEqual(app._push_effective_up(state, 'mqtt', 'id', True, 3), (True, 0))
-        self.assertEqual(app._push_effective_up(state, 'mqtt', 'id', False, 3), (True, 1))
+        self.assertEqual(registry.push_state.push_effective_up(state, 'mqtt', 'id', True, 3), (True, 0))
+        self.assertEqual(registry.push_state.push_effective_up(state, 'mqtt', 'id', False, 3), (True, 1))
 
 
 class ConnectionTests(unittest.TestCase):
     def tearDown(self):
-        app.HAWebSocket.end_cycle(log_stats=False)
+        RT.ha_websocket.end_cycle(log_stats=False)
 
     def test_shared_websocket_reconnects_after_transport_failure(self):
         broken, good = Mock(), Mock()
-        broken.recv.side_effect = app.websocket.WebSocketTimeoutException('timeout')
+        broken.recv.side_effect = websocket.WebSocketTimeoutException('timeout')
         good.recv.return_value = json.dumps({'id': 2, 'type': 'result', 'success': True, 'result': [1]})
-        with patch.object(app.HAWebSocket, '_open_socket', side_effect=[broken, good]) as connect:
-            app.HAWebSocket.begin_cycle()
-            with app.HAWebSocket() as ha:
-                with self.assertRaises(app.websocket.WebSocketTimeoutException):
+        with patch.object(RT.ha_websocket, '_open_socket', side_effect=[broken, good]) as connect:
+            RT.ha_websocket.begin_cycle()
+            with RT.ha_websocket() as ha:
+                with self.assertRaises(websocket.WebSocketTimeoutException):
                     ha.call({'type': 'get_states'})
-            with app.HAWebSocket() as ha:
+            with RT.ha_websocket() as ha:
                 self.assertEqual(ha.call({'type': 'get_states'}), [1])
                 self.assertEqual(ha.call({'type': 'get_states'}), [1])
             self.assertEqual(connect.call_count, 2)
@@ -279,12 +279,12 @@ class ConnectionTests(unittest.TestCase):
         thread.start()
         try:
             url = 'http://127.0.0.1:' + str(server.server_port)
-            with app.requests.Session() as session, patch.object(app, 'HTTP', session), \
-                 patch.object(app, 'SUPERVISOR', url + '/'), \
+            with requests.Session() as session, patch.object(RT, "http", session), \
+                 patch.object(RT, 'supervisor_url', url + '/'), \
                  patch.dict(app.os.environ, {'SUPERVISOR_TOKEN': 'test-only'}):
-                app.supervisor_get('addons')
-                app.push_status(url, {'name': 'test', 'pushToken': 'test-only'}, True, 'ok', True)
-                app.push_status(url, {'name': 'test', 'pushToken': 'test-only'}, True, 'ok', True)
+                RT.supervisor_get('addons')
+                RT.push_status(url, {'name': 'test', 'pushToken': 'test-only'}, True, 'ok', True)
+                RT.push_status(url, {'name': 'test', 'pushToken': 'test-only'}, True, 'ok', True)
             self.assertEqual(len({address for address, _ in seen}), 1)
             self.assertEqual([auth for _, auth in seen], ['Bearer test-only', None, None])
         finally:
@@ -293,7 +293,8 @@ class ConnectionTests(unittest.TestCase):
             thread.join()
 
     def test_shutdown_closes_http_session_even_on_error(self):
-        with patch.object(app, '_run', side_effect=KeyboardInterrupt), patch.object(app.HTTP, 'close') as close:
+        with patch.object(app, '_run', side_effect=KeyboardInterrupt), \
+             patch.object(app, 'Runtime', return_value=RT), patch.object(RT.http, 'close') as close:
             with self.assertRaises(KeyboardInterrupt):
                 app.main()
             close.assert_called_once()
