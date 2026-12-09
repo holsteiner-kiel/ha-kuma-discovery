@@ -10,7 +10,7 @@ from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import Mock, patch
 
-APP_DIRECTORY = Path(__file__).parent / "ha_kuma_discovery"
+APP_DIRECTORY = Path(__file__).resolve().parent.parent / "ha_kuma_discovery"
 sys.path.insert(0, str(APP_DIRECTORY))
 spec = importlib.util.spec_from_file_location("discovery", APP_DIRECTORY / "app.py")
 app = importlib.util.module_from_spec(spec)

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import sys
 
-sys.path.insert(0, str(Path(__file__).parent / "ha_kuma_discovery"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ha_kuma_discovery"))
 
 import ha_client
 

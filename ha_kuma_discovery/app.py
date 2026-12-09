@@ -39,7 +39,8 @@ import state_store
 
 OPTIONS = Path("/data/options.json")
 STATE = Path("/data/state.json")
-APP_VERSION = "2.4.0"
+# Injected at image build time from config.yaml (BUILD_VERSION); single source of truth.
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
 SUPERVISOR = "http://supervisor/"
 HA_WS = "ws://supervisor/core/websocket"
 HA_CONFIG_ENTRIES = Path("/homeassistant/.storage/core.config_entries")

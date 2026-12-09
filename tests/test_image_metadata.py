@@ -1,5 +1,10 @@
+import sys
 import unittest
-from image_metadata import metadata
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / ".github" / "scripts"))
+
+from image_metadata import metadata  # noqa: E402
 
 
 class ImageMetadataTests(unittest.TestCase):
