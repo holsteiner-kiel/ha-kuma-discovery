@@ -57,6 +57,9 @@ class Runtime:
     def supervisor_get(self, path: str) -> Any:
         return ha_client.supervisor_get(path, self.http, self.supervisor_url)
 
+    def supervisor_post(self, path: str, payload: Dict[str, Any]) -> Any:
+        return ha_client.supervisor_post(path, payload, self.http, self.supervisor_url)
+
     def config_entry_hosts(self, domain: str, allowed_entry_ids: set[str]) -> Dict[str, str]:
         return ha_client.config_entry_hosts_from_storage(
             domain, allowed_entry_ids, self.config_entries_path, self.log,

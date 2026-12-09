@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0
+
+### Breaking
+- About 60 per-integration options (`<integration>_ping_interval`, `<integration>_max_retries`, `<integration>_monitor_prefix` and `monitor_prefix`) are replaced by the global `ping_interval` and `max_retries` plus `integration_overrides`. The configuration shrinks from 95 to 35 options. See "Ping intervals, retries and monitor names" in the documentation.
+
+### Migration
+- **Update to 2.5.0 first and let it run one cycle.** On its first start 3.0.0 converts customized values from the 2.5.0 snapshot into the new options, saves them through the Supervisor and restarts once. Default values need no action.
+- The migration never overwrites new-style options that were already changed manually; if it fails, monitoring continues with the current options and the migration is retried on the next start.
+
+### Validation
+- Unknown or duplicate integrations in `integration_overrides`, and ping/retry overrides for Push-only integrations, stop the cycle with a clear error instead of being ignored.
+
 ## 2.5.0
 
 No change in configuration or monitoring behavior.

@@ -146,6 +146,26 @@ def supervisor_get(path: str, session, supervisor_url: str = SUPERVISOR) -> Any:
     return payload.get("data")
 
 
+def supervisor_post(path: str, payload: Dict[str, Any], session,
+                    supervisor_url: str = SUPERVISOR) -> Any:
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise RuntimeError("SUPERVISOR_TOKEN is unavailable.")
+
+    response = session.post(
+        urljoin(supervisor_url, path.lstrip("/")),
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+        timeout=20,
+    )
+    response.raise_for_status()
+    result = response.json()
+    if result.get("result") != "ok":
+        # Supervisor validation messages can echo option values; keep them out of logs.
+        raise RuntimeError(f"Supervisor API rejected {path}")
+    return result.get("data")
+
+
 class HAWebSocket:
     """
     Home Assistant WebSocket helper with a shared connection and request cache

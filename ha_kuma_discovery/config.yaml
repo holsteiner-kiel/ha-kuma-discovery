@@ -1,5 +1,5 @@
 name: "HA Kuma Discovery"
-version: "2.5.0"
+version: "3.0.0"
 slug: "ha_kuma_discovery"
 url: "https://github.com/holsteiner-kiel/ha-kuma-discovery"
 image: "ghcr.io/holsteiner-kiel/ha-kuma-discovery"
@@ -41,22 +41,11 @@ options:
   discover_synology_dsm: true
   discover_airgradient_devices: true
   discover_aquael_heater_devices: true
-  aquael_heater_monitor_prefix: "Aquael Heater: "
-  airgradient_ping_interval: 60
-  airgradient_max_retries: 2
-  airgradient_monitor_prefix: "AirGradient: "
 
   discover_homeconnect_local_devices: true
-  homeconnect_local_ping_interval: 60
-  homeconnect_local_max_retries: 2
-  homeconnect_local_monitor_prefix: "Home Connect Local: "
   discover_homeconnect_cloud_devices: true
-  homeconnect_monitor_prefix: "Home Connect: "
 
   discover_ecovacs_devices: true
-  ecovacs_ping_interval: 60
-  ecovacs_max_retries: 2
-  ecovacs_monitor_prefix: "Ecovacs: "
   ecovacs_ignore: ""
 
   discover_esphome_devices: true
@@ -64,49 +53,12 @@ options:
   discover_mqtt_devices: true
 
   log_level: info
+  ping_interval: 60
+  max_retries: 2
+  integration_overrides: []
   sync_interval: 60
   heartbeat_interval: 180
-  shelly_ping_interval: 60
-  shelly_max_retries: 2
-  unifi_ping_interval: 60
-  unifi_max_retries: 2
-  fritz_ping_interval: 60
-  fritz_max_retries: 2
-  fully_kiosk_ping_interval: 60
-  fully_kiosk_max_retries: 2
-  homematic_ip_ping_interval: 60
-  homematic_ip_max_retries: 2
-  e3dc_ping_interval: 60
-  e3dc_max_retries: 2
-  overkiz_ping_interval: 60
-  overkiz_max_retries: 2
-  hue_ping_interval: 60
-  hue_max_retries: 2
-  smlight_ping_interval: 60
-  smlight_max_retries: 2
-  stiebel_eltron_ping_interval: 60
-  stiebel_eltron_max_retries: 2
-  synology_ping_interval: 60
-  synology_max_retries: 2
-  esphome_ping_interval: 60
-  esphome_max_retries: 2
 
-  monitor_prefix: "HA Add-on: "
-  shelly_monitor_prefix: "Shelly: "
-  unifi_monitor_prefix: "UniFi: "
-  fritz_monitor_prefix: "FRITZ!: "
-  fully_kiosk_monitor_prefix: "Fully Kiosk: "
-  homematic_ip_monitor_prefix: "Homematic IP: "
-  matter_monitor_prefix: "Matter: "
-  e3dc_monitor_prefix: "E3DC: "
-  overkiz_monitor_prefix: "Somfy: "
-  hue_monitor_prefix: "Hue: "
-  smlight_monitor_prefix: "SMLIGHT: "
-  stiebel_eltron_monitor_prefix: "Stiebel Eltron: "
-  synology_monitor_prefix: "Synology: "
-  esphome_monitor_prefix: "ESPHome: "
-  zigbee2mqtt_monitor_prefix: "Zigbee2MQTT: "
-  mqtt_monitor_prefix: "MQTT: "
   push_down_grace_cycles: 3
 
   ignore_slugs: "a0d7b954_uptime-kuma,a0d7b954_vscode,1f3d020e_hassos_ssh_configurator_addon,5a74cd62_psa_token_helper"
@@ -133,22 +85,11 @@ schema:
   discover_synology_dsm: bool
   discover_airgradient_devices: bool
   discover_aquael_heater_devices: bool
-  aquael_heater_monitor_prefix: str
-  airgradient_ping_interval: int
-  airgradient_max_retries: int
-  airgradient_monitor_prefix: str
 
   discover_homeconnect_local_devices: bool
-  homeconnect_local_ping_interval: int
-  homeconnect_local_max_retries: int
-  homeconnect_local_monitor_prefix: str
   discover_homeconnect_cloud_devices: bool
-  homeconnect_monitor_prefix: str
 
   discover_ecovacs_devices: bool
-  ecovacs_ping_interval: int
-  ecovacs_max_retries: int
-  ecovacs_monitor_prefix: str
   ecovacs_ignore: str
 
   discover_esphome_devices: bool
@@ -156,49 +97,16 @@ schema:
   discover_mqtt_devices: bool
 
   log_level: list(debug|info|warning|error)
+  ping_interval: int(20,)
+  max_retries: int(0,)
+  integration_overrides:
+    - integration: list(addons|airgradient|aquael_heater|e3dc|ecovacs|esphome|fritz|fully_kiosk|homeconnect|homeconnect_local|homematic_ip|hue|matter|mqtt|overkiz|shelly|smlight|stiebel_eltron|synology|unifi|zigbee2mqtt)
+      ping_interval: int(20,)?
+      max_retries: int(0,)?
+      monitor_prefix: str?
   sync_interval: int
   heartbeat_interval: int
-  shelly_ping_interval: int
-  shelly_max_retries: int
-  unifi_ping_interval: int
-  unifi_max_retries: int
-  fritz_ping_interval: int
-  fritz_max_retries: int
-  fully_kiosk_ping_interval: int
-  fully_kiosk_max_retries: int
-  homematic_ip_ping_interval: int
-  homematic_ip_max_retries: int
-  e3dc_ping_interval: int
-  e3dc_max_retries: int
-  overkiz_ping_interval: int
-  overkiz_max_retries: int
-  hue_ping_interval: int
-  hue_max_retries: int
-  smlight_ping_interval: int
-  smlight_max_retries: int
-  stiebel_eltron_ping_interval: int
-  stiebel_eltron_max_retries: int
-  synology_ping_interval: int
-  synology_max_retries: int
-  esphome_ping_interval: int
-  esphome_max_retries: int
 
-  monitor_prefix: str
-  shelly_monitor_prefix: str
-  unifi_monitor_prefix: str
-  fritz_monitor_prefix: str
-  fully_kiosk_monitor_prefix: str
-  homematic_ip_monitor_prefix: str
-  matter_monitor_prefix: str
-  e3dc_monitor_prefix: str
-  overkiz_monitor_prefix: str
-  hue_monitor_prefix: str
-  smlight_monitor_prefix: str
-  stiebel_eltron_monitor_prefix: str
-  synology_monitor_prefix: str
-  esphome_monitor_prefix: str
-  zigbee2mqtt_monitor_prefix: str
-  mqtt_monitor_prefix: str
   push_down_grace_cycles: int
 
   ignore_slugs: str
