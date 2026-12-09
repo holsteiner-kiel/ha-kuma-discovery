@@ -1,7 +1,7 @@
 """Native HCU registry fixtures, including translated names and disabled sensors."""
 import unittest
 from unittest.mock import Mock, patch
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class HomematicTests(unittest.TestCase):
@@ -25,10 +25,10 @@ class HomematicTests(unittest.TestCase):
     def discover(self):
         responses = {'config_entries/get': self.entries, 'config/device_registry/list': self.devices,
                      'config/entity_registry/list': self.entities, 'get_states': self.states}
-        with patch.object(app, 'HAWebSocket') as ws, \
-             patch.object(app, '_config_entry_hosts_from_storage', return_value={}):
+        with patch.object(RT, "ha_websocket") as ws, \
+             patch.object(RT, "config_entry_hosts", return_value={}):
             ws.return_value.__enter__.return_value.call.side_effect = lambda cmd: responses[cmd['type']]
-            return app.discover_homematic_ip_infrastructure()
+            return registry.discover_homematic_ip_infrastructure(RT)
 
     def test_hcu_ping_hap_and_children_push(self):
         self.device('controller', 'HmIP-HCU1')
@@ -95,12 +95,12 @@ class HomematicTests(unittest.TestCase):
         monitor = {'id': 1, 'name': 'Homematic IP: hap', 'type': 'push',
                    'interval': 180, 'retryInterval': 180, 'maxretries': 0}
         api, state = Mock(), {}
-        with patch.object(app, 'discover_homematic_ip_infrastructure', return_value=data), \
-             patch.object(app, 'ensure_ping_monitor') as ping, \
-             patch.object(app, 'push_status_if_needed') as send:
+        with patch.object(registry, "discover_homematic_ip_infrastructure", return_value=data), \
+             patch.object(RT, "ensure_ping_monitor") as ping, \
+             patch.object(RT, "push_status_if_needed") as send:
             for ha_state in ['on', 'off', 'unavailable', 'off', 'on', 'off']:
                 data['devices'][0]['state'] = ha_state
-                app.sync_homematic_ip_infrastructure(opts, api, [monitor], [], state)
+                registry.sync_homematic_ip_infrastructure(RT, opts, api, [monitor], [], state)
         self.assertEqual([c.args[2] for c in send.call_args_list], [True, True, True, False, True, True])
         self.assertTrue(all(c.args[2] == 'Homematic IP: HCU' for c in ping.call_args_list))
         api.add_monitor.assert_not_called()

@@ -1,7 +1,7 @@
 """Synthetic Home Connect Local/Cloud fixtures; no live appliances or credentials."""
 import unittest
 from unittest.mock import Mock, patch
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class HomeConnectTests(unittest.TestCase):
@@ -31,17 +31,17 @@ class HomeConnectTests(unittest.TestCase):
             self.states.append({"entity_id": "binary_sensor." + serial, "state": state})
 
     def discover_local(self):
-        with patch.object(app, "HAWebSocket") as ws, \
-             patch.object(app, "_config_entry_hosts_from_storage", return_value={}):
+        with patch.object(RT, "ha_websocket") as ws, \
+             patch.object(RT, "config_entry_hosts", return_value={}):
             def call(command):
                 if command["type"] == "config_entries/get":
                     return self.local_entries
                 return self.devices
             ws.return_value.__enter__.return_value.call.side_effect = call
-            return app.discover_home_connect_local()
+            return registry.discover_home_connect_local(RT)
 
     def discover_cloud(self):
-        with patch.object(app, "HAWebSocket") as ws:
+        with patch.object(RT, "ha_websocket") as ws:
             def call(command):
                 if command["type"] == "config_entries/get":
                     return self.local_entries if command["domain"] == "homeconnect_ws" else self.cloud_entries
@@ -53,7 +53,7 @@ class HomeConnectTests(unittest.TestCase):
                     return self.states
                 raise AssertionError(command)
             ws.return_value.__enter__.return_value.call.side_effect = call
-            return app.discover_home_connect_cloud()
+            return registry.discover_home_connect_cloud(RT)
 
     def test_local_host_creates_ping_and_absent_is_noop(self):
         self.local()
@@ -61,9 +61,9 @@ class HomeConnectTests(unittest.TestCase):
         self.assertEqual(device["host"], "192.168.20.10")
         opts = {"homeconnect_local_monitor_prefix": "Home Connect Local: ",
                 "homeconnect_local_ping_interval": 60, "homeconnect_local_max_retries": 2}
-        with patch.object(app, "discover_home_connect_local", return_value={"devices": [device]}), \
-             patch.object(app, "ensure_ping_monitor") as ensure:
-            app.sync_home_connect_local(opts, Mock(), [], [], {})
+        with patch.object(registry, "discover_home_connect_local", return_value={"devices": [device]}), \
+             patch.object(RT, "ensure_ping_monitor") as ensure:
+            registry.sync_home_connect_local(RT, opts, Mock(), [], [], {})
         self.assertEqual(ensure.call_args.args[2], "Home Connect Local: NEFF Dishwasher")
         self.assertEqual(ensure.call_args.args[3], "192.168.20.10")
         self.local_entries = []
@@ -80,10 +80,10 @@ class HomeConnectTests(unittest.TestCase):
 
     def test_local_host_falls_back_to_matching_config_entry_storage(self):
         self.local(host="")
-        with patch.object(app, "HAWebSocket") as ws, \
-             patch.object(app, "_config_entry_hosts_from_storage", return_value={"local-serial-1": "192.168.20.10"}) as hosts:
+        with patch.object(RT, "ha_websocket") as ws, \
+             patch.object(RT, "config_entry_hosts", return_value={"local-serial-1": "192.168.20.10"}) as hosts:
             ws.return_value.__enter__.return_value.call.side_effect = lambda command: self.local_entries if command["type"] == "config_entries/get" else self.devices
-            devices = app.discover_home_connect_local()["devices"]
+            devices = registry.discover_home_connect_local(RT)["devices"]
         self.assertEqual(devices[0]["host"], "192.168.20.10")
         hosts.assert_called_once_with("homeconnect_ws", {"local-serial-1"})
 
@@ -114,18 +114,18 @@ class HomeConnectTests(unittest.TestCase):
                 "sync_interval": 60}
         monitor = {"id": 1, "name": "Home Connect: NEFF Dishwasher", "type": "push"}
         state, api = {}, Mock()
-        with patch.object(app, "discover_home_connect_cloud", return_value=[device]), \
-             patch.object(app, "ensure_push_monitor", return_value=monitor), \
-             patch.object(app, "push_status_if_needed") as send:
+        with patch.object(registry, "discover_home_connect_cloud", return_value=[device]), \
+             patch.object(RT, "ensure_push_monitor", return_value=monitor), \
+             patch.object(RT, "push_status_if_needed") as send:
             for observed in ("on", "off", "unavailable", "unknown", "on"):
                 device["state"], device["up"] = observed, observed == "on"
-                app.sync_home_connect_cloud(opts, api, [monitor], [], state)
+                registry.sync_home_connect_cloud(RT, opts, api, [monitor], [], state)
         self.assertEqual([call.args[2] for call in send.call_args_list], [True, True, True, False, True])
 
     def test_no_cross_integration_lookup_is_used(self):
         self.local()
-        with patch.object(app, "discover_unifi_network_devices", side_effect=AssertionError), \
-             patch.object(app, "discover_fritz_network_devices", side_effect=AssertionError):
+        with patch.object(registry, "discover_unifi_network_devices", side_effect=AssertionError), \
+             patch.object(registry, "discover_fritz_network_devices", side_effect=AssertionError):
             self.assertEqual(self.discover_local()["devices"][0]["host"], "192.168.20.10")
 
 

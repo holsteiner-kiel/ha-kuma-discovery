@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class FakeHAWebSocket:
@@ -25,20 +25,20 @@ class FakeHAWebSocket:
 
 class FritzIntegrationTests(unittest.TestCase):
     def setUp(self):
-        self.original_websocket = app.HAWebSocket
-        self.original_storage = app.HA_CONFIG_ENTRIES
-        app.HAWebSocket = FakeHAWebSocket
-        self.addCleanup(setattr, app, "HAWebSocket", self.original_websocket)
-        self.addCleanup(setattr, app, "HA_CONFIG_ENTRIES", self.original_storage)
+        self.original_websocket = RT.ha_websocket
+        self.original_storage = RT.config_entries_path
+        RT.ha_websocket = FakeHAWebSocket
+        self.addCleanup(setattr, RT, "ha_websocket", self.original_websocket)
+        self.addCleanup(setattr, RT, "config_entries_path", self.original_storage)
 
     def test_absent_integration_is_a_clean_noop(self):
         FakeHAWebSocket.responses = {
             "config_entries/get": [],
             "config/device_registry/list": [],
         }
-        app.HA_CONFIG_ENTRIES = Path("missing-synthetic-storage")
+        RT.config_entries_path = Path("missing-synthetic-storage")
         with self.assertNoLogs(app.LOG, level="WARNING"):
-            self.assertEqual(app.discover_fritz_network_devices(), [])
+            self.assertEqual(registry.discover_fritz_network_devices(RT), [])
 
     def test_discovers_native_infrastructure_and_excludes_clients(self):
         FakeHAWebSocket.responses = {
@@ -70,15 +70,15 @@ class FritzIntegrationTests(unittest.TestCase):
         }
 
         with tempfile.TemporaryDirectory() as temp:
-            app.HA_CONFIG_ENTRIES = Path(temp) / "core.config_entries"
-            app.HA_CONFIG_ENTRIES.write_text(json.dumps({
+            RT.config_entries_path = Path(temp) / "core.config_entries"
+            RT.config_entries_path.write_text(json.dumps({
                 "data": {"entries": [{
                     "domain": "fritz",
                     "entry_id": "entry-1",
                     "data": {"host": "router.example.test"},
                 }]},
             }))
-            devices = app.discover_fritz_network_devices()
+            devices = registry.discover_fritz_network_devices(RT)
 
         self.assertEqual(len(devices), 1)
         self.assertEqual(devices[0]["device_id"], "router-1")
@@ -101,7 +101,7 @@ class FritzIntegrationTests(unittest.TestCase):
             "fritz_max_retries": 2,
         }
 
-        app.integration_fritz.sync_fritz_network_devices(
+        registry.integration_fritz.sync_fritz_network_devices(
             opts, Mock(), [], [7], state,
             lambda: [device], ensure, logging.getLogger("test-fritz"),
         )

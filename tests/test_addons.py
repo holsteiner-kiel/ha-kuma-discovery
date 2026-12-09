@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class AddonIntegrationTests(unittest.TestCase):
@@ -35,10 +35,10 @@ class AddonIntegrationTests(unittest.TestCase):
         def monitor_for(_api, _monitors, name, *_args, **_kwargs):
             return {"id": name, "name": name}
 
-        with patch.object(app, "supervisor_get", return_value=addons), \
-             patch.object(app, "ensure_push_monitor", side_effect=monitor_for) as ensure, \
-             patch.object(app, "push_status_if_needed") as push:
-            app.sync_addons(opts, object(), monitors, [7], state)
+        with patch.object(RT, "supervisor_get", return_value=addons), \
+             patch.object(RT, "ensure_push_monitor", side_effect=monitor_for) as ensure, \
+             patch.object(RT, "push_status_if_needed") as push:
+            registry.sync_addons(RT, opts, object(), monitors, [7], state)
 
         self.assertEqual(ensure.call_count, 2)
         self.assertEqual(
@@ -65,11 +65,11 @@ class AddonIntegrationTests(unittest.TestCase):
         state = {}
         def ensure(_api, _monitors, name, *_args, **_kwargs):
             return {"id": name, "name": name, "active": 0 if name.endswith("Paused") else 1}
-        with patch.object(app, "supervisor_get", return_value=addons), \
-             patch.object(app, "ensure_push_monitor", side_effect=ensure), \
-             patch.object(app, "push_status_if_needed", return_value=True) as push, \
+        with patch.object(RT, "supervisor_get", return_value=addons), \
+             patch.object(RT, "ensure_push_monitor", side_effect=ensure), \
+             patch.object(RT, "push_status_if_needed", return_value=True) as push, \
              self.assertLogs(app.LOG, level="INFO") as logs:
-            app.sync_addons(opts, object(), monitors, [], state)
+            registry.sync_addons(RT, opts, object(), monitors, [], state)
         self.assertEqual(push.call_count, 1)
         self.assertTrue(push.call_args.args[2])
         self.assertIn("1 inactive skipped", "\n".join(logs.output))
@@ -91,13 +91,13 @@ class AddonIntegrationTests(unittest.TestCase):
             if args[1]["name"].endswith("Broken"):
                 raise problem
             return True
-        with patch.object(app, "supervisor_get", return_value=addons), \
-             patch.object(app, "ensure_push_monitor",
+        with patch.object(RT, "supervisor_get", return_value=addons), \
+             patch.object(RT, "ensure_push_monitor",
                           side_effect=lambda api, monitors, name, *a, **kw:
                           {"name": name, "active": 1}), \
-             patch.object(app, "push_status_if_needed", side_effect=send) as push, \
+             patch.object(RT, "push_status_if_needed", side_effect=send) as push, \
              self.assertLogs(app.LOG, level="INFO") as logs:
-            app.sync_addons(opts, object(), [], [], {})
+            registry.sync_addons(RT, opts, object(), [], [], {})
         output = "\n".join(logs.output)
         self.assertEqual(push.call_count, 2)
         self.assertIn("HTTP status=404", output)

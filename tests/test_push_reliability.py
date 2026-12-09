@@ -1,8 +1,8 @@
 """Synthetic observations and failures: no live credentials or services."""
 import copy
 import unittest
-from unittest.mock import Mock, patch
-from test_reliability import app
+from unittest.mock import MagicMock, Mock, patch
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class PushReliabilityTests(unittest.TestCase):
@@ -12,10 +12,10 @@ class PushReliabilityTests(unittest.TestCase):
         opts = {'kuma_url': 'http://example.invalid', 'verify_ssl': True,
                 'kuma_username': 'synthetic', 'kuma_password': 'synthetic'}
         with patch.object(app, 'load_state', return_value=state), patch.object(app, 'save_state') as save, \
-             patch.object(app, 'UptimeKumaApi') as factory, patch.object(app, 'push_status') as send:
+             patch.object(app, 'UptimeKumaApi') as factory, patch.object(RT, "push_status") as send:
             factory.return_value.__enter__.return_value.login.side_effect = TimeoutError('synthetic')
             with self.assertRaises(TimeoutError):
-                app.sync_once(opts)
+                app.sync_once(opts, RT)
         self.assertEqual(state, before)
         save.assert_called_once_with(before)
         send.assert_not_called()
@@ -24,9 +24,9 @@ class PushReliabilityTests(unittest.TestCase):
         for initial in ({}, {'_push_status_cache': {'sample': {'up': True, 'last_push': 42}}}):
             with self.subTest(initial=initial):
                 state = copy.deepcopy(initial)
-                with patch.object(app, 'push_status', side_effect=TimeoutError('synthetic secret')), \
+                with patch.object(RT, "push_status", side_effect=TimeoutError('synthetic secret')), \
                      self.assertLogs(app.LOG, level='WARNING') as logs:
-                    self.assertFalse(app.push_status_if_needed(
+                    self.assertFalse(RT.push_status_if_needed(
                         'http://example.invalid', {'name': 'sample'},
                         False, 'test', True, state, 180, 60))
                 self.assertNotIn('synthetic secret', '\\n'.join(logs.output))
@@ -35,19 +35,19 @@ class PushReliabilityTests(unittest.TestCase):
     def test_failed_discovery_never_fabricates_up(self):
         state = {'_push_status_cache': {'Matter: sample': {'up': True, 'last_push': 42}}}
         before = copy.deepcopy(state)
-        with patch.object(app, 'discover_matter_devices', side_effect=TimeoutError), \
-             patch.object(app, 'push_status') as send:
+        with patch.object(registry, "discover_matter_devices", side_effect=TimeoutError), \
+             patch.object(RT, "push_status") as send:
             with self.assertRaises(TimeoutError):
-                app.sync_matter_devices({}, Mock(), [], [], state)
+                registry.sync_matter_devices(RT, {}, Mock(), [], [], state)
         send.assert_not_called()
         self.assertEqual(state, before)
 
     def test_debounced_observations_are_sent_and_recovery_resets(self):
         state = {}
-        with patch.object(app, 'push_status') as send:
+        with patch.object(RT, "push_status") as send:
             for observed in [True, False, False, False, True, False]:
-                effective, _ = app._push_effective_up(state, 'sample', 'device', observed, 3)
-                app.push_status_if_needed('http://example.invalid', {'name': 'sample'},
+                effective, _ = registry.push_state.push_effective_up(state, 'sample', 'device', observed, 3)
+                RT.push_status_if_needed('http://example.invalid', {'name': 'sample'},
                                           effective, 'test', True, state, 180, 60)
         self.assertEqual([c.args[2] for c in send.call_args_list],
                          [True, False, True])
@@ -58,9 +58,9 @@ class PushReliabilityTests(unittest.TestCase):
         sent = Mock()
         def tick():
             return clock[0]
-        with patch.object(app, 'push_status', sent), patch.object(app.time, 'time', side_effect=tick):
+        with patch.object(RT, "push_status", sent), patch.object(app.time, 'time', side_effect=tick):
             def push(up):
-                return app.push_status_if_needed('http://example.invalid', {'name': 'sample'},
+                return RT.push_status_if_needed('http://example.invalid', {'name': 'sample'},
                                                   up, 'test', True, state, 180, 60)
             self.assertTrue(push(True))
             clock[0] += 60
@@ -75,8 +75,8 @@ class PushReliabilityTests(unittest.TestCase):
 
     def test_clock_rollback_forces_heartbeat(self):
         state = {'_push_status_cache': {'sample': {'up': True, 'last_push': 1000}}}
-        with patch.object(app, 'push_status') as send, patch.object(app.time, 'time', return_value=900):
-            self.assertTrue(app.push_status_if_needed('http://example.invalid', {'name': 'sample'},
+        with patch.object(RT, "push_status") as send, patch.object(app.time, 'time', return_value=900):
+            self.assertTrue(RT.push_status_if_needed('http://example.invalid', {'name': 'sample'},
                                                      True, 'test', True, state, 180, 60))
         send.assert_called_once()
 
@@ -85,7 +85,7 @@ class PushReliabilityTests(unittest.TestCase):
                       'monitor creation', 'monitor update']:
             with self.subTest(stage=stage), self.assertLogs(app.LOG, level='ERROR') as logs:
                 with self.assertRaises(TimeoutError):
-                    app.kuma_call(stage, Mock(side_effect=TimeoutError('password=test-secret')))
+                    kuma_monitor.kuma_call(stage, Mock(side_effect=TimeoutError('password=test-secret')))
             output = '\n'.join(logs.output)
             self.assertIn(stage, output)
             self.assertIn('TimeoutError', output)
@@ -93,23 +93,25 @@ class PushReliabilityTests(unittest.TestCase):
 
     def test_session_open_stage_redacts_credentials(self):
         for phase in ['constructor', 'enter']:
-            with self.subTest(phase=phase), patch.object(app, 'UptimeKumaApi') as factory:
+            with self.subTest(phase=phase):
+                factory = MagicMock()
                 if phase == 'constructor':
                     factory.side_effect = TimeoutError('test-secret')
                 else:
                     factory.return_value.__enter__.side_effect = TimeoutError('test-secret')
                 with self.assertLogs(app.LOG, level='ERROR') as logs:
                     with self.assertRaises(TimeoutError):
-                        with app.kuma_session({'kuma_url': 'http://example.invalid', 'verify_ssl': True}):
+                        with kuma_monitor.kuma_session({'kuma_url': 'http://example.invalid', 'verify_ssl': True},
+                                                    api_factory=factory):
                             self.fail('must not open')
                 self.assertIn('opening Kuma API session', '\n'.join(logs.output))
                 self.assertNotIn('test-secret', '\n'.join(logs.output))
 
     def test_push_http_stage_redacts_url_and_payload(self):
-        with patch.object(app.HTTP, 'get', side_effect=TimeoutError('http://example.invalid/api/push/test-secret')), \
+        with patch.object(RT.http, 'get', side_effect=TimeoutError('http://example.invalid/api/push/test-secret')), \
              self.assertLogs(app.LOG, level='ERROR') as logs:
             with self.assertRaises(TimeoutError):
-                app.push_status('http://example.invalid', {'pushToken': 'test-secret'}, True, 'OK', True)
+                RT.push_status('http://example.invalid', {'pushToken': 'test-secret'}, True, 'OK', True)
         output = '\n'.join(logs.output)
         self.assertIn('Push heartbeat HTTP call', output)
         self.assertNotIn('test-secret', output)
@@ -128,8 +130,8 @@ class PushReliabilityTests(unittest.TestCase):
                      self.assertLogs(app.LOG, level='ERROR') as logs:
                     with self.assertRaises(TimeoutError):
                         if kind == 'ping':
-                            app.ensure_ping_monitor(api, monitors, 'sample', 'device.example', 60, 2, [])
+                            RT.ensure_ping_monitor(api, monitors, 'sample', 'device.example', 60, 2, [])
                         else:
-                            app.ensure_push_monitor(api, monitors, 'sample', 180, [])
+                            RT.ensure_push_monitor(api, monitors, 'sample', 180, [])
                 self.assertIn(stage, '\n'.join(logs.output))
                 self.assertNotIn('test-secret', '\n'.join(logs.output))

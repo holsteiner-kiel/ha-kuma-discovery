@@ -1,7 +1,7 @@
 """Synthetic native AirGradient entry/device data."""
 import unittest
 from unittest.mock import Mock, patch
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class AirGradientTests(unittest.TestCase):
@@ -16,11 +16,11 @@ class AirGradientTests(unittest.TestCase):
                              'identifiers': [['airgradient', 'serial-' + suffix]]})
 
     def discover(self, storage=None):
-        with patch.object(app, 'HAWebSocket') as ws, \
-             patch.object(app, '_config_entry_hosts_from_storage', return_value=storage or {}) as read:
+        with patch.object(RT, "ha_websocket") as ws, \
+             patch.object(RT, "config_entry_hosts", return_value=storage or {}) as read:
             ws.return_value.__enter__.return_value.call.side_effect = lambda cmd: (
                 self.entries if cmd['type'] == 'config_entries/get' else self.devices)
-            result = app.discover_airgradient_devices()
+            result = registry.discover_airgradient_devices(RT)
             if not self.entries or not self.devices:
                 read.assert_not_called()
             return result
@@ -80,11 +80,11 @@ class AirGradientTests(unittest.TestCase):
                    'maxretries': 2, 'notificationIDList': {'7': True}}
         api, state = Mock(), {}
         api.get_monitors.return_value = [dict(monitor, hostname='changed.example')]
-        with patch.object(app, 'discover_airgradient_devices', return_value=data), patch.object(app.time, 'sleep'):
-            app.sync_airgradient_devices(opts, api, [monitor], [7], state)
+        with patch.object(registry, "discover_airgradient_devices", return_value=data), patch.object(app.time, 'sleep'):
+            registry.sync_airgradient_devices(RT, opts, api, [monitor], [7], state)
             api.edit_monitor.assert_not_called()
             data[0]['host'] = 'changed.example'
-            app.sync_airgradient_devices(opts, api, [monitor], [7], state)
+            registry.sync_airgradient_devices(RT, opts, api, [monitor], [7], state)
         api.add_monitor.assert_not_called()
         api.edit_monitor.assert_called_once_with(1, hostname='changed.example')
         self.assertEqual(state['airgradient']['device-1']['host'], 'changed.example')
@@ -95,8 +95,8 @@ class AirGradientTests(unittest.TestCase):
         api.get_monitors.return_value = [{'id': 1, 'name': 'AirGradient: Living Room', 'type': 'ping'}]
         opts = {'airgradient_monitor_prefix': 'AirGradient: ', 'airgradient_ping_interval': 60,
                 'airgradient_max_retries': 2}
-        with patch.object(app, 'discover_airgradient_devices', return_value=self.discover()), \
+        with patch.object(registry, "discover_airgradient_devices", return_value=self.discover()), \
              patch.object(app.time, 'sleep'):
-            app.sync_airgradient_devices(opts, api, [], [7], {})
+            registry.sync_airgradient_devices(RT, opts, api, [], [7], {})
         self.assertEqual(api.add_monitor.call_args.kwargs['notificationIDList'], [7])
         self.assertEqual(api.add_monitor.call_args.kwargs['hostname'], 'sensor.example')

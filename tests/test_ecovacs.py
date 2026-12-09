@@ -1,7 +1,7 @@
 """Synthetic Ecovacs fixtures; no live devices, IPs or credentials."""
 import unittest
 from unittest.mock import Mock, patch
-from test_reliability import app
+from test_reliability import RT, app, kuma_monitor, registry  # noqa: F401
 
 
 class EcovacsTests(unittest.TestCase):
@@ -20,11 +20,11 @@ class EcovacsTests(unittest.TestCase):
         self.states.append({"entity_id": "sensor." + stable_id + "_ip", "state": state})
 
     def discover(self):
-        with patch.object(app, "HAWebSocket") as ws:
+        with patch.object(RT, "ha_websocket") as ws:
             responses = {"config_entries/get": self.entries, "config/device_registry/list": self.devices,
                          "config/entity_registry/list": self.entities, "get_states": self.states}
             ws.return_value.__enter__.return_value.call.side_effect = lambda command: responses[command["type"]]
-            return app.discover_ecovacs_devices()
+            return registry.discover_ecovacs_devices(RT)
 
     def options(self, ignored=""):
         return {"ecovacs_monitor_prefix": "Ecovacs: ", "ecovacs_ping_interval": 60,
@@ -39,9 +39,9 @@ class EcovacsTests(unittest.TestCase):
         self.add("robot-2", "GOAT G1", "192.168.30.11")
         devices = self.discover()
         self.assertEqual(len(devices), 2)
-        with patch.object(app, "discover_ecovacs_devices", return_value=devices), \
-             patch.object(app, "ensure_ping_monitor") as ensure:
-            app.sync_ecovacs_devices(self.options(), Mock(), [], [], {})
+        with patch.object(registry, "discover_ecovacs_devices", return_value=devices), \
+             patch.object(RT, "ensure_ping_monitor") as ensure:
+            registry.sync_ecovacs_devices(RT, self.options(), Mock(), [], [], {})
         self.assertEqual(ensure.call_count, 2)
         self.assertEqual(ensure.call_args_list[0].args[3], "192.168.30.10")
 
@@ -49,9 +49,9 @@ class EcovacsTests(unittest.TestCase):
         self.add(disabled="integration")
         devices = self.discover()
         with self.assertLogs(app.LOG, level="WARNING") as logs, \
-             patch.object(app, "discover_ecovacs_devices", return_value=devices), \
-             patch.object(app, "ensure_ping_monitor") as ensure:
-            app.sync_ecovacs_devices(self.options(), Mock(), [], [], {})
+             patch.object(registry, "discover_ecovacs_devices", return_value=devices), \
+             patch.object(RT, "ensure_ping_monitor") as ensure:
+            registry.sync_ecovacs_devices(RT, self.options(), Mock(), [], [], {})
         ensure.assert_not_called()
         output = "\n".join(logs.output)
         self.assertIn("network_ip", output)
@@ -64,9 +64,9 @@ class EcovacsTests(unittest.TestCase):
                 self.add(state=value)
                 devices = self.discover()
                 with self.assertLogs(app.LOG, level="WARNING") as logs, \
-                     patch.object(app, "discover_ecovacs_devices", return_value=devices), \
-                     patch.object(app, "ensure_ping_monitor") as ensure:
-                    app.sync_ecovacs_devices(self.options(), Mock(), [], [], {})
+                     patch.object(registry, "discover_ecovacs_devices", return_value=devices), \
+                     patch.object(RT, "ensure_ping_monitor") as ensure:
+                    registry.sync_ecovacs_devices(RT, self.options(), Mock(), [], [], {})
                 ensure.assert_not_called()
                 self.assertIn("no valid IP", "\n".join(logs.output))
 
@@ -74,15 +74,15 @@ class EcovacsTests(unittest.TestCase):
         self.add(disabled="integration")
         devices = self.discover()
         with self.assertNoLogs(app.LOG, level="WARNING"), \
-             patch.object(app, "discover_ecovacs_devices", return_value=devices), \
-             patch.object(app, "ensure_ping_monitor") as ensure:
-            app.sync_ecovacs_devices(self.options("robot-1"), Mock(), [], [], {})
+             patch.object(registry, "discover_ecovacs_devices", return_value=devices), \
+             patch.object(RT, "ensure_ping_monitor") as ensure:
+            registry.sync_ecovacs_devices(RT, self.options("robot-1"), Mock(), [], [], {})
         ensure.assert_not_called()
 
     def test_no_cross_integration_lookup_is_used(self):
         self.add()
-        with patch.object(app, "discover_unifi_network_devices", side_effect=AssertionError), \
-             patch.object(app, "discover_fritz_network_devices", side_effect=AssertionError):
+        with patch.object(registry, "discover_unifi_network_devices", side_effect=AssertionError), \
+             patch.object(registry, "discover_fritz_network_devices", side_effect=AssertionError):
             self.assertEqual(self.discover()[0]["host"], "192.168.30.10")
 
 
