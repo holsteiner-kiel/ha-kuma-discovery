@@ -1,5 +1,5 @@
 name: "HA Kuma Discovery"
-version: "2.4.0"
+version: "2.4.1"
 slug: "ha_kuma_discovery"
 url: "https://github.com/holsteiner-kiel/ha-kuma-discovery"
 image: "ghcr.io/holsteiner-kiel/ha-kuma-discovery"
@@ -11,7 +11,6 @@ startup: application
 boot: auto
 init: false
 hassio_api: true
-hassio_role: manager
 homeassistant_api: true
 
 map:
@@ -113,7 +112,7 @@ options:
 schema:
   kuma_url: str
   kuma_username: str
-  kuma_password: str
+  kuma_password: password
   verify_ssl: bool
 
   discover_addons: bool

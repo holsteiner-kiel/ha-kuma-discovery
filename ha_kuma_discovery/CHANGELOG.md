@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4.1
+
+### Security
+- `kuma_password` uses the Supervisor `password` option type and is masked in the configuration UI.
+- The app runs with the default Supervisor role instead of `manager`; it only reads the add-on list.
+
+### Changed
+- The version is maintained only in `config.yaml`; the image provides it to the app at runtime.
+- Application files live in `/app` inside the image instead of the filesystem root.
+
+### Development
+- Tests moved to `tests/`; release helper moved to `.github/scripts/`.
+- One reusable `Validate` workflow: image builds call it instead of duplicating the checks, and compilation covers every module automatically (previously `integration_aquael_heater.py` was not compiled in CI).
+
 ## 2.4.0
 
 ### Added

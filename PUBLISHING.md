@@ -16,7 +16,8 @@ the manifest are signed with GitHub OIDC/Cosign. Only publishing jobs need
 
 Pull requests build both architectures without pushing. App tests, Python
 compilation, startup shell syntax and metadata validation run before building.
-The separate existing `Validate` workflow remains unchanged.
+The tests run in the reusable `Validate` workflow, which `Container images`
+calls before building; a failing test therefore blocks every image build.
 
 ## Initial rollout
 
@@ -35,7 +36,8 @@ so repeat these checks whenever a new package is introduced.
 
 ## Later releases
 
-1. Consolidate the approved changes, version in `config.yaml`, startup banner,
+1. Consolidate the approved changes, version in `config.yaml` (the only place
+   the version is maintained; the image injects it as `APP_VERSION`),
    README/DOCS and changelog in a release preparation branch. Run validation.
 2. Publish the reviewed commit as GitHub release `v<version>` (or `<version>`).
    The workflow rejects a release tag that differs from the app version and

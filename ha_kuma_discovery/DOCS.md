@@ -1,4 +1,4 @@
-# HA Kuma Discovery 2.4.0
+# HA Kuma Discovery
 
 Home Assistant infrastructure and physical devices mirrored to Uptime Kuma.
 
