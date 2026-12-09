@@ -1,10 +1,18 @@
 # Changelog
 
+## 2.4.2
+
+### Fixed
+- Restore `hassio_role: manager`. With the default role introduced in 2.4.1 the Supervisor rejects `GET /addons`, so add-on discovery failed with `HTTPError` and add-on Push monitors stopped receiving heartbeats.
+
+### Development
+- Metadata validation now fails if the manager role is removed again.
+
 ## 2.4.1
 
 ### Security
 - `kuma_password` uses the Supervisor `password` option type and is masked in the configuration UI.
-- The app runs with the default Supervisor role instead of `manager`; it only reads the add-on list.
+- The app runs with the default Supervisor role instead of `manager`; it only reads the add-on list. *(Reverted in 2.4.2: the add-on list requires `manager`.)*
 
 ### Changed
 - The version is maintained only in `config.yaml`; the image provides it to the app at runtime.
