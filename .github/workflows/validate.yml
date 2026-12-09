@@ -52,6 +52,7 @@ jobs:
           assert set(config['arch']) == {'amd64', 'aarch64'}
           assert set(config['options']) == set(config['schema'])
           assert config['schema']['kuma_password'] == 'password'
+          assert config.get('hassio_role') == 'manager', 'add-on discovery needs GET /addons (manager role)'
           assert not config['options']['kuma_username']
           assert not config['options']['kuma_password']
           print('Repository and add-on metadata OK')

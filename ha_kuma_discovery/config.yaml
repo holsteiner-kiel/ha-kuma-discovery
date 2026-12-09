@@ -1,5 +1,5 @@
 name: "HA Kuma Discovery"
-version: "2.4.1"
+version: "2.4.2"
 slug: "ha_kuma_discovery"
 url: "https://github.com/holsteiner-kiel/ha-kuma-discovery"
 image: "ghcr.io/holsteiner-kiel/ha-kuma-discovery"
@@ -11,6 +11,8 @@ startup: application
 boot: auto
 init: false
 hassio_api: true
+# GET /addons requires the manager role; the default role is rejected (verified in 2.4.1).
+hassio_role: manager
 homeassistant_api: true
 
 map:
