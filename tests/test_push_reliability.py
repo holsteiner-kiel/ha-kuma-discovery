@@ -12,7 +12,7 @@ class PushReliabilityTests(unittest.TestCase):
         opts = {'kuma_url': 'http://example.invalid', 'verify_ssl': True,
                 'kuma_username': 'synthetic', 'kuma_password': 'synthetic'}
         with patch.object(app, 'load_state', return_value=state), patch.object(app, 'save_state') as save, \
-             patch.object(app, 'UptimeKumaApi') as factory, patch.object(RT, "push_status") as send:
+             patch.object(app, 'KumaApi') as factory, patch.object(RT, "push_status") as send:
             factory.return_value.__enter__.return_value.login.side_effect = TimeoutError('synthetic')
             with self.assertRaises(TimeoutError):
                 app.sync_once(opts, RT)
