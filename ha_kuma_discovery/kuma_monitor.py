@@ -294,3 +294,122 @@ def ensure_ping_monitor(
     return monitor
 
 
+# A persistent session is refreshed after this long. Uptime Kuma keeps the
+# monitor list of a logged-in socket current through push events; the periodic
+# fresh login bounds any drift (e.g. a missed event) to this interval.
+KUMA_SESSION_MAX_AGE = 3600
+
+# Errors after which the socket may be unusable or unauthenticated.
+try:
+    from socketio.exceptions import SocketIOError as _SocketIOError
+except Exception:  # pragma: no cover - socketio is a dependency of the Kuma API
+    _SocketIOError = OSError
+try:
+    from uptime_kuma_api import UptimeKumaException as _UptimeKumaException
+except Exception:  # pragma: no cover
+    _UptimeKumaException = RuntimeError
+
+KUMA_CONNECTION_ERRORS = (_UptimeKumaException, _SocketIOError)
+
+
+def is_kuma_connection_error(exc: BaseException) -> bool:
+    return isinstance(exc, KUMA_CONNECTION_ERRORS)
+
+
+class KumaConnection:
+    """One logged-in Uptime Kuma session reused across sync cycles.
+
+    Logging in makes Kuma check the password and push monitor lists, heartbeat
+    history and statistics for every monitor; doing that every cycle dominated
+    the CPU use of both this app and Kuma. The session is reopened when it was
+    lost, when the connection options change, after any Kuma error, and after
+    ``max_age`` seconds.
+    """
+
+    def __init__(self, max_age: float = KUMA_SESSION_MAX_AGE, clock=time.monotonic):
+        self.max_age = max_age
+        self.clock = clock
+        self._stack = None
+        self._api = None
+        self._key = None
+        self._opened_at = 0.0
+        self._lost = False
+
+    @property
+    def api(self):
+        return self._api
+
+    def _reuse_blocker(self, key):
+        if key != self._key:
+            return "connection options changed"
+        if self._lost:
+            return "connection lost"
+        if getattr(getattr(self._api, "sio", None), "connected", True) is False:
+            return "connection lost"
+        if self.clock() - self._opened_at >= self.max_age:
+            return "periodic refresh"
+        return None
+
+    def _watch(self, api) -> None:
+        sio = getattr(api, "sio", None)
+        if sio is None or not hasattr(sio, "on"):
+            return
+        # An automatic Socket.IO reconnect would come back unauthenticated;
+        # reconnect ourselves (with login) on the next cycle instead.
+        try:
+            sio.reconnection = False
+        except Exception:
+            pass
+
+        def on_disconnect(*_args):
+            if self._api is api:
+                self._lost = True
+
+        sio.on(Event.DISCONNECT, on_disconnect)
+
+    def acquire(self, opts, api_factory=UptimeKumaApi):
+        """Return a logged-in API, reusing the open session when it is healthy."""
+        key = (
+            api_factory, opts["kuma_url"], opts["kuma_username"],
+            opts["kuma_password"], opts["verify_ssl"],
+        )
+        if self._api is not None:
+            reason = self._reuse_blocker(key)
+            if reason is None:
+                LOG.debug("Reusing Uptime Kuma session (open for %.0fs)",
+                          self.clock() - self._opened_at)
+                return self._api
+            LOG.info("Reopening Uptime Kuma session (%s)", reason)
+            self.close()
+
+        stack = ExitStack()
+        try:
+            api = stack.enter_context(kuma_session(opts, api_factory=api_factory))
+            self._watch(api)
+            kuma_call(
+                "authentication/login", api.login,
+                opts["kuma_username"], opts["kuma_password"],
+                _log_duration=True,
+            )
+        except BaseException:
+            try:
+                stack.close()
+            except Exception:
+                pass
+            raise
+        self._stack, self._api, self._key = stack, api, key
+        self._opened_at = self.clock()
+        self._lost = False
+        return api
+
+    def close(self) -> None:
+        stack = self._stack
+        self._stack = self._api = self._key = None
+        self._lost = False
+        if stack is not None:
+            try:
+                stack.close()
+            except Exception as exc:
+                LOG.warning("Closing Uptime Kuma session failed (%s)", type(exc).__name__)
+
+    invalidate = close

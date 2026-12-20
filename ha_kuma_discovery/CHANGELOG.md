@@ -1,10 +1,11 @@
 # Changelog
 
-## 3.0.1
+## 3.1.0
 
 No change in configuration or monitoring behavior.
 
 ### Resource usage
+- Discovery stays logged in to Uptime Kuma between cycles. Previously every cycle opened a new session and logged in, after which Kuma checked the password and sent the heartbeat history and statistics of every monitor. In a simulation with 150 monitors this took about 1.7 s of CPU per cycle in Discovery alone; with the kept session, cycles after the first need no measurable CPU for Kuma. The session is reopened after a disconnect, an Uptime Kuma error, changed connection options, and at least once per hour. See "Uptime Kuma session" in the documentation.
 - The Uptime Kuma session no longer keeps the heartbeat history, uptime and ping statistics that Kuma pushes for every monitor after login. They were never used, but were rebuilt in memory on every cycle (the important-heartbeat list without limit). In a simulation with 150 monitors the peak memory of one cycle fell from about 82 MB to about 46 MB.
 - `core.config_entries` is parsed once and reused until the file changes, instead of about a dozen times per cycle.
 - The state file is written only when its content changed; unchanged cycles skip two fsyncs and a re-read of the previous state.

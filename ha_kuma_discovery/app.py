@@ -10,7 +10,7 @@ from typing import Any, Dict
 
 from uptime_kuma_api import UptimeKumaApi
 
-from kuma_monitor import get_default_notification_ids, kuma_call, kuma_session, normalize_items
+from kuma_monitor import get_default_notification_ids, is_kuma_connection_error, kuma_call, normalize_items
 import option_loader
 import options_migration
 import registry
@@ -43,12 +43,9 @@ def sync_once(opts, rt: Runtime, integrations=None, api_factory=None):
     api_factory = api_factory or UptimeKumaApi
     state = load_state()
     try:
-        with kuma_session(opts, api_factory=api_factory) as api:
-            kuma_call(
-                "authentication/login", api.login,
-                opts["kuma_username"], opts["kuma_password"],
-                _log_duration=True,
-            )
+        api = rt.kuma.acquire(opts, api_factory=api_factory)
+        kuma_failed = False
+        try:
             monitors = normalize_items(kuma_call(
                 "fetching monitors", api.get_monitors, _log_duration=True,
             ))
@@ -67,6 +64,7 @@ def sync_once(opts, rt: Runtime, integrations=None, api_factory=None):
                         completed += 1
                     except Exception as exc:
                         failed.append(integration.name)
+                        kuma_failed = kuma_failed or is_kuma_connection_error(exc)
                         # Request exceptions can contain secret Push URLs.
                         LOG.error("Integration %s failed (%s); continuing with remaining integrations",
                                   integration.name, type(exc).__name__)
@@ -74,15 +72,21 @@ def sync_once(opts, rt: Runtime, integrations=None, api_factory=None):
                         timings.append((integration.name, time.monotonic() - started))
             finally:
                 rt.ha_websocket.end_cycle()
-            if timings:
-                LOG.info("Integration timings: %s", ", ".join(
-                    f"{name}={duration:.1f}s" for name, duration in timings
-                ))
-            if failed:
-                LOG.warning("Sync partially completed: %d succeeded, %d failed: %s",
-                            completed, len(failed), ", ".join(failed))
-            else:
-                LOG.info("Sync completed: %d integration(s) succeeded", completed)
+        except BaseException:
+            # The session may be broken or half-updated; log in afresh next cycle.
+            rt.kuma.invalidate()
+            raise
+        if kuma_failed:
+            rt.kuma.invalidate()
+        if timings:
+            LOG.info("Integration timings: %s", ", ".join(
+                f"{name}={duration:.1f}s" for name, duration in timings
+            ))
+        if failed:
+            LOG.warning("Sync partially completed: %d succeeded, %d failed: %s",
+                        completed, len(failed), ", ".join(failed))
+        else:
+            LOG.info("Sync completed: %d integration(s) succeeded", completed)
     finally:
         # Preserve successful Push timestamps and debounce counters on partial failure.
         save_state(state)
