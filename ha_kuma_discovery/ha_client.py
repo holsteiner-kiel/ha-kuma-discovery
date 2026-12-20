@@ -77,6 +77,30 @@ def is_private_or_local_host(host: str) -> bool:
     return bool(ip.is_private or ip.is_loopback or ip.is_link_local)
 
 
+# core.config_entries is read by about a dozen integrations per cycle but
+# changes rarely. Keep only the slim (entry_id, host) data per domain, keyed by
+# the file's identity, instead of parsing the whole file on every call.
+_CONFIG_ENTRIES_CACHE: Dict[str, Any] = {"key": None, "by_domain": {}}
+
+
+def _config_entries_by_domain(config_entries_path: Path) -> Dict[str, list]:
+    stat = config_entries_path.stat()
+    key = (str(config_entries_path), stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    if _CONFIG_ENTRIES_CACHE["key"] == key:
+        return _CONFIG_ENTRIES_CACHE["by_domain"]
+
+    raw = json.loads(config_entries_path.read_text(encoding="utf-8"))
+    by_domain: Dict[str, list] = {}
+    for entry in (raw.get("data") or {}).get("entries") or []:
+        by_domain.setdefault(str(entry.get("domain") or ""), []).append({
+            "entry_id": entry.get("entry_id"),
+            "data": {"host": (entry.get("data") or {}).get("host")},
+        })
+    _CONFIG_ENTRIES_CACHE["key"] = key
+    _CONFIG_ENTRIES_CACHE["by_domain"] = by_domain
+    return by_domain
+
+
 def config_entry_hosts_from_storage(
     domain: str,
     allowed_entry_ids: set[str],
@@ -98,14 +122,12 @@ def config_entry_hosts_from_storage(
         return hosts
 
     try:
-        raw = json.loads(config_entries_path.read_text(encoding="utf-8"))
+        entries = _config_entries_by_domain(config_entries_path)
     except Exception as exc:
         log.warning("Could not read Home Assistant config-entry storage: %s", exc)
         return hosts
 
-    for entry in (raw.get("data") or {}).get("entries") or []:
-        if str(entry.get("domain") or "") != domain:
-            continue
+    for entry in entries.get(domain, ()):
 
         entry_id = str(entry.get("entry_id") or "")
         if not entry_id or entry_id not in allowed_entry_ids:

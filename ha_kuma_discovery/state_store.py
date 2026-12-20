@@ -56,10 +56,19 @@ def _atomic_write(path: Path, content: str) -> None:
             temp_path.unlink(missing_ok=True)
 
 
+# Content last written per state path. Most cycles change nothing (or only
+# Push timestamps every few cycles); skipping identical writes saves two fsyncs
+# plus a full re-read and re-serialisation of the previous state per cycle.
+_LAST_WRITTEN: Dict[str, str] = {}
+
+
 def save_state(state: Dict[str, Any], path: Path, log) -> None:
     if not isinstance(state, dict):
         raise ValueError("State must be a JSON object")
     content = json.dumps(state, indent=2, sort_keys=True)
+    cache_key = str(path)
+    if _LAST_WRITTEN.get(cache_key) == content and path.exists():
+        return
     # Never replace a valid backup with a corrupt primary file.
     try:
         previous = _read_state_file(path)
@@ -74,3 +83,4 @@ def save_state(state: Dict[str, Any], path: Path, log) -> None:
             json.dumps(previous, indent=2, sort_keys=True),
         )
     _atomic_write(path, content)
+    _LAST_WRITTEN[cache_key] = content

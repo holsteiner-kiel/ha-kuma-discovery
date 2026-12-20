@@ -38,6 +38,7 @@ class Runtime:
         http: requests.Session | None = None,
         supervisor_url: str = ha_client.SUPERVISOR,
         clock: Callable[[], float] | None = None,
+        kuma_connection=None,
     ) -> None:
         self.log = log
         self.ha_websocket = ha_websocket
@@ -50,9 +51,14 @@ class Runtime:
         # Instance attributes so tests can replace them per runtime.
         self.ensure_push_monitor = kuma_monitor.ensure_push_monitor
         self.ensure_ping_monitor = kuma_monitor.ensure_ping_monitor
+        # Logged-in Uptime Kuma session shared by consecutive sync cycles.
+        self.kuma = kuma_connection or kuma_monitor.KumaConnection()
 
     def close(self) -> None:
-        self.http.close()
+        try:
+            self.kuma.close()
+        finally:
+            self.http.close()
 
     def supervisor_get(self, path: str) -> Any:
         return ha_client.supervisor_get(path, self.http, self.supervisor_url)

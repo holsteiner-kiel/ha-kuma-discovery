@@ -2,6 +2,7 @@ import json
 import logging
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import sys
@@ -56,6 +57,30 @@ class HomeAssistantHelperTests(unittest.TestCase):
                 "esphome", {"allowed"}, path, logging.getLogger("test")
             )
         self.assertEqual(hosts, {"allowed": "device.local"})
+
+    def test_config_entry_storage_is_parsed_once_until_it_changes(self):
+        def payload(host):
+            return json.dumps({"data": {"entries": [
+                {"domain": "esphome", "entry_id": "a", "data": {"host": host}},
+            ]}})
+        log = logging.getLogger("test")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "core.config_entries"
+            path.write_text(payload("one.local"), encoding="utf-8")
+            loads = ha_client.json.loads
+            with patch.object(ha_client.json, "loads", side_effect=loads) as parse:
+                for _ in range(3):
+                    self.assertEqual(
+                        ha_client.config_entry_hosts_from_storage("esphome", {"a"}, path, log),
+                        {"a": "one.local"},
+                    )
+                self.assertEqual(parse.call_count, 1)
+                path.write_text(payload("second.local"), encoding="utf-8")
+                self.assertEqual(
+                    ha_client.config_entry_hosts_from_storage("esphome", {"a"}, path, log),
+                    {"a": "second.local"},
+                )
+                self.assertEqual(parse.call_count, 2)
 
 
 if __name__ == "__main__":

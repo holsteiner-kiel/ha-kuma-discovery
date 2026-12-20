@@ -103,6 +103,17 @@ With these settings, three consecutive DOWN observations can take approximately 
 
 `log_level` accepts `debug`, `info` (default), `warning`, and `error`; it controls the app logger and takes effect when options are read. Debug output may contain device details, so review logs before sharing. Existing configurations keep the previous defaults.
 
+### Uptime Kuma session (3.1.0)
+
+Discovery stays logged in to Uptime Kuma between cycles instead of logging in on every cycle. Each login makes Kuma check the password and send the monitor list, heartbeat history and statistics of every monitor, which used to dominate the CPU and memory use of both Discovery and Kuma. The session is reopened automatically:
+
+- when the connection drops (for example after a Kuma restart or update),
+- after an Uptime Kuma error during a cycle,
+- when `kuma_url`, the credentials or `verify_ssl` change,
+- and in any case once per hour, so that the monitor list is fully reloaded.
+
+A reopened session logs `Reopening Uptime Kuma session (<reason>)` and the usual login timing.
+
 ## Heartbeat behavior
 
 With the default configuration:
