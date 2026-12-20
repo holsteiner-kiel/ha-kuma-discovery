@@ -96,6 +96,22 @@ def kuma_call(stage, operation, *args, _log_duration=False, **kwargs):
         return operation(*args, **kwargs)
 
 
+class KumaApi(UptimeKumaApi):
+    """UptimeKumaApi whose WebSocket skips websocket-client's pure-Python UTF-8
+    check (the payload is decoded strictly as UTF-8 afterwards anyway).
+
+    UptimeKumaApi connects inside __init__, so the option is set in connect().
+    """
+
+    def connect(self) -> None:
+        eio = getattr(getattr(self, "sio", None), "eio", None)
+        if eio is not None:
+            options = dict(getattr(eio, "websocket_extra_options", None) or {})
+            options.setdefault("skip_utf8_validation", True)
+            eio.websocket_extra_options = options
+        super().connect()
+
+
 # After login Uptime Kuma pushes the heartbeat history (heartbeatList, up to
 # hundreds of entries per monitor), uptime and ping statistics for every
 # monitor, and then a live event for each new heartbeat. The library keeps all
@@ -126,7 +142,7 @@ def discard_unused_kuma_events(api) -> None:
 
 
 @contextmanager
-def kuma_session(opts, api_factory=UptimeKumaApi):
+def kuma_session(opts, api_factory=KumaApi):
     with ExitStack() as stack:
         with kuma_operation("opening Kuma API session", log_duration=True):
             api = stack.enter_context(api_factory(
@@ -367,7 +383,7 @@ class KumaConnection:
 
         sio.on(Event.DISCONNECT, on_disconnect)
 
-    def acquire(self, opts, api_factory=UptimeKumaApi):
+    def acquire(self, opts, api_factory=KumaApi):
         """Return a logged-in API, reusing the open session when it is healthy."""
         key = (
             api_factory, opts["kuma_url"], opts["kuma_username"],

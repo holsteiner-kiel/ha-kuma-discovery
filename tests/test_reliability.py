@@ -121,7 +121,7 @@ class CycleTests(unittest.TestCase):
         with ExitStack() as stack:
             stack.enter_context(patch.object(app, 'load_state', return_value=state))
             saved = stack.enter_context(patch.object(app, 'save_state'))
-            api_class = stack.enter_context(patch.object(app, 'UptimeKumaApi'))
+            api_class = stack.enter_context(patch.object(app, 'KumaApi'))
             api = api_class.return_value.__enter__.return_value
             api.login.side_effect = login_failure
             api.get_monitors.return_value = []

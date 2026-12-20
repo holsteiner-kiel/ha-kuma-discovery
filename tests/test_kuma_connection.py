@@ -151,5 +151,22 @@ class SyncOnceSessionTests(unittest.TestCase):
         self.assertEqual(len(self.apis), 2)
 
 
+class Utf8ValidationTests(unittest.TestCase):
+    def test_kuma_websocket_skips_python_utf8_validation(self):
+        with patch.object(kuma_monitor.UptimeKumaApi, "connect") as connect:
+            api = kuma_monitor.KumaApi("http://kuma")
+        connect.assert_called_once()
+        self.assertTrue(api.sio.eio.websocket_extra_options["skip_utf8_validation"])
+
+    def test_ha_websocket_skips_python_utf8_validation(self):
+        import ha_client
+        socket = MagicMock()
+        socket.recv.side_effect = ['{"type": "auth_required"}', '{"type": "auth_ok"}']
+        with patch.dict(ha_client.os.environ, {"SUPERVISOR_TOKEN": "t"}), \
+             patch.object(ha_client.websocket, "create_connection", return_value=socket) as create:
+            self.assertIs(ha_client.HAWebSocket._open_socket(), socket)
+        self.assertTrue(create.call_args.kwargs["skip_utf8_validation"])
+
+
 if __name__ == "__main__":
     unittest.main()

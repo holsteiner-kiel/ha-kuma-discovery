@@ -212,7 +212,10 @@ class HAWebSocket:
         if not token:
             raise RuntimeError("SUPERVISOR_TOKEN is unavailable.")
 
-        ws = websocket.create_connection(HA_WS, timeout=20)
+        # websocket-client validates UTF-8 of every text frame in pure Python
+        # (~2 s CPU per 20 MB) before recv() decodes it strictly in C anyway;
+        # invalid data still fails there with UnicodeDecodeError (a ValueError).
+        ws = websocket.create_connection(HA_WS, timeout=20, skip_utf8_validation=True)
         hello = json.loads(ws.recv())
         if hello.get("type") != "auth_required":
             try:

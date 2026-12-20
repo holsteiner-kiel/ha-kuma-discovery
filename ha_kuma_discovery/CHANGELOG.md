@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.1
+
+No change in configuration or monitoring behavior.
+
+### Resource usage
+- The Home Assistant and Uptime Kuma WebSockets no longer run websocket-client's UTF-8 check written in pure Python. It cost about 2 s of CPU per 20 MB received, and every message is decoded strictly as UTF-8 right afterwards anyway, so invalid data is still rejected. On a system with about 10,000 entities this was most of the remaining CPU time of a cycle (about 19.5 MB of Home Assistant data per cycle). A Kuma login (once per hour) fell from 1.7 s to 0.3 s of CPU in a simulation with 150 monitors.
+
 ## 3.1.0
 
 No change in configuration or monitoring behavior.

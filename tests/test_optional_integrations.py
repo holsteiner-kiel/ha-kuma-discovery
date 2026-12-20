@@ -38,7 +38,7 @@ class OptionalIntegrationTests(unittest.TestCase):
             with patch.object(app, 'OPTIONS', options):
                 opts = app.read_options()
         opts['discover_hue_devices'] = True
-        with patch.object(RT, "ha_websocket") as ws, patch.object(app, 'UptimeKumaApi') as factory, \
+        with patch.object(RT, "ha_websocket") as ws, patch.object(app, 'KumaApi') as factory, \
              patch.object(RT, "supervisor_get", return_value={'addons': []}), \
              patch.object(app, 'load_state', return_value={}), patch.object(app, 'save_state'), \
              patch.object(app, 'get_default_notification_ids', return_value=[]), \

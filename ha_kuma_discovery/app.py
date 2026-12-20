@@ -8,9 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict
 
-from uptime_kuma_api import UptimeKumaApi
-
-from kuma_monitor import get_default_notification_ids, is_kuma_connection_error, kuma_call, normalize_items
+from kuma_monitor import KumaApi, get_default_notification_ids, is_kuma_connection_error, kuma_call, normalize_items
 import option_loader
 import options_migration
 import registry
@@ -40,7 +38,7 @@ def save_state(state: Dict[str, Any]) -> None:
 def sync_once(opts, rt: Runtime, integrations=None, api_factory=None):
     # Resolved at call time so tests can patch the module attributes.
     integrations = registry.INTEGRATIONS if integrations is None else integrations
-    api_factory = api_factory or UptimeKumaApi
+    api_factory = api_factory or KumaApi
     state = load_state()
     try:
         api = rt.kuma.acquire(opts, api_factory=api_factory)
