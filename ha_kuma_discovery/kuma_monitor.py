@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager, ExitStack
 from typing import Any, Dict
 
-from uptime_kuma_api import UptimeKumaApi, MonitorType
+from uptime_kuma_api import UptimeKumaApi, MonitorType, Event
 
 
 LOG = logging.getLogger("ha-kuma-discovery")
@@ -96,6 +96,35 @@ def kuma_call(stage, operation, *args, _log_duration=False, **kwargs):
         return operation(*args, **kwargs)
 
 
+# After login Uptime Kuma pushes the heartbeat history (heartbeatList, up to
+# hundreds of entries per monitor), uptime and ping statistics for every
+# monitor, and then a live event for each new heartbeat. The library keeps all
+# of it in memory (the important-heartbeat list even grows without limit), but
+# this app reads only monitors and notifications. Dropping these events right
+# after connect (and before login, which triggers the burst) avoids building and
+# holding that data on every cycle.
+UNUSED_KUMA_EVENTS = (
+    Event.HEARTBEAT_LIST,
+    Event.IMPORTANT_HEARTBEAT_LIST,
+    Event.HEARTBEAT,
+    Event.AVG_PING,
+    Event.UPTIME,
+    Event.CERT_INFO,
+)
+
+
+def _ignore_event(*_args):
+    return None
+
+
+def discard_unused_kuma_events(api) -> None:
+    sio = getattr(api, "sio", None)
+    if sio is None or not hasattr(sio, "on"):
+        return
+    for event in UNUSED_KUMA_EVENTS:
+        sio.on(event, _ignore_event)
+
+
 @contextmanager
 def kuma_session(opts, api_factory=UptimeKumaApi):
     with ExitStack() as stack:
@@ -103,6 +132,7 @@ def kuma_session(opts, api_factory=UptimeKumaApi):
             api = stack.enter_context(api_factory(
                 opts["kuma_url"], timeout=30, ssl_verify=opts["verify_ssl"],
             ))
+        discard_unused_kuma_events(api)
         yield api
 
 

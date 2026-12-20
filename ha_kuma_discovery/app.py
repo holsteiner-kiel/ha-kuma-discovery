@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """HA Kuma Discovery: mirror Home Assistant infrastructure into Uptime Kuma."""
 
+import gc
 import logging
 import os
 import time
@@ -118,6 +119,12 @@ def _run(rt: Runtime):
                 sync_interval = read_options().get("sync_interval", 60)
             except Exception:
                 sync_interval = 60
+
+        # Each cycle leaves reference cycles behind (Socket.IO client, its
+        # threads and bound handlers) next to large parsed HA/Kuma payloads.
+        # Collect them now, before the idle period, instead of letting them
+        # pile up until the next generation-2 collection.
+        gc.collect()
 
         elapsed = time.monotonic() - started
         sleep_for = max(1, sync_interval - elapsed)

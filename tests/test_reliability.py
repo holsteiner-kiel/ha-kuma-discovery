@@ -58,6 +58,20 @@ class StateTests(unittest.TestCase):
         self.assertEqual(json.loads(self.backup.read_text()), {'generation': 1})
         self.assertEqual(app.load_state(), {'generation': 2})
 
+    def test_unchanged_state_is_not_rewritten(self):
+        app.save_state({'generation': 1})
+        app.save_state({'generation': 2})
+        with patch.object(app.state_store, '_atomic_write') as write:
+            app.save_state({'generation': 2})
+        write.assert_not_called()
+        self.assertEqual(json.loads(self.backup.read_text()), {'generation': 1})
+
+    def test_unchanged_state_is_rewritten_when_file_is_missing(self):
+        app.save_state({'generation': 1})
+        self.state.unlink()
+        app.save_state({'generation': 1})
+        self.assertEqual(app.load_state(), {'generation': 1})
+
     def test_missing_primary_recovers_backup(self):
         self.backup.write_text('{"generation": 1}')
         self.assertEqual(app.load_state(), {'generation': 1})
@@ -299,6 +313,22 @@ class ConnectionTests(unittest.TestCase):
                 app.main()
             close.assert_called_once()
 
+
+
+class KumaSessionTests(unittest.TestCase):
+    def test_unused_kuma_events_are_discarded(self):
+        handlers = {}
+        api = Mock()
+        api.sio.on.side_effect = lambda event, handler: handlers.__setitem__(event, handler)
+        api.__enter__ = Mock(return_value=api)
+        api.__exit__ = Mock(return_value=False)
+        with kuma_monitor.kuma_session(
+            {"kuma_url": "http://kuma", "verify_ssl": True}, api_factory=lambda *a, **k: api,
+        ) as session:
+            self.assertIs(session, api)
+        self.assertEqual(set(handlers), set(kuma_monitor.UNUSED_KUMA_EVENTS))
+        for handler in handlers.values():
+            self.assertIsNone(handler(1, [{"status": 1}], True))
 
 if __name__ == '__main__':
     unittest.main()
