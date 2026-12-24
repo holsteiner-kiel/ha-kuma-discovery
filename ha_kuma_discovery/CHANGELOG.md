@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.2
+
+### Fixed
+- A cycle that fails completely (for example because the hourly Uptime Kuma login times out) is retried after at most about 60 seconds instead of after the full `sync_interval`. With `sync_interval: 600` and `heartbeat_interval: 1200`, a single failed login let Push monitors expire in Kuma although all devices were online.
+- Unchanged Push states are refreshed earlier when waiting for the next cycle would leave less than half a `sync_interval` before Kuma's timeout. Previously a cycle starting slightly early (599 instead of 600 seconds after the last heartbeat) skipped the refresh, so heartbeats were sent only just before the timeout. The refresh rhythm with the default 60/180 seconds is unchanged.
+
 ## 3.1.1
 
 No change in configuration or monitoring behavior.

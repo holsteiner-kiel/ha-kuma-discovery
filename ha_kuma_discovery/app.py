@@ -21,6 +21,7 @@ STATE = Path("/data/state.json")
 # Injected at image build time from config.yaml (BUILD_VERSION); single source of truth.
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
 MIGRATION_RESTART_GRACE = 120
+FAILED_SYNC_RETRY = 60
 
 
 def read_options() -> Dict[str, Any]:
@@ -117,10 +118,12 @@ def _run(rt: Runtime):
             return
         except Exception as exc:
             LOG.error("Sync failed (%s)", type(exc).__name__)
+            # Retry soon: waiting a full long interval after e.g. one login
+            # timeout would let every Push monitor expire in Kuma.
             try:
-                sync_interval = read_options().get("sync_interval", 60)
+                sync_interval = min(read_options()["sync_interval"], FAILED_SYNC_RETRY)
             except Exception:
-                sync_interval = 60
+                sync_interval = FAILED_SYNC_RETRY
 
         # Each cycle leaves reference cycles behind (Socket.IO client, its
         # threads and bound handlers) next to large parsed HA/Kuma payloads.

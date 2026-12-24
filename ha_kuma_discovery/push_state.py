@@ -47,9 +47,11 @@ def push_status_if_needed(
     current_time = now()
     previous = state.get("_push_status_cache", {}).get(name, {})
     last_push = previous.get("last_push")
-    # Send state changes immediately. For unchanged states, refresh halfway
-    # through Kuma's heartbeat window to preserve a generous safety margin.
-    refresh_after = max(1, heartbeat_interval / 2)
+    # Send state changes immediately. Refresh unchanged states halfway through
+    # Kuma's heartbeat window, or earlier when waiting for the next sync would
+    # leave less than half a sync interval before Kuma's timeout.
+    refresh_after = max(1, min(heartbeat_interval / 2,
+                               heartbeat_interval - 1.5 * sync_interval))
     if previous.get("up") == bool(up) and isinstance(last_push, (int, float)):
         age = current_time - last_push
         if 0 <= age < refresh_after:

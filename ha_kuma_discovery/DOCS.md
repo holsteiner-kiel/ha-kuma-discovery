@@ -99,7 +99,7 @@ push_down_grace_cycles: 3
 log_level: info
 ```
 
-With these settings, three consecutive DOWN observations can take approximately 10–15 minutes from an actual failure; recovery is reported on the next successful sync. Unchanged Push states are refreshed halfway through the heartbeat window, on the next sync; missed cycles or long delays can still cause Kuma to time out. A longer heartbeat window also delays detection of Discovery outages. Choose these values based on how quickly alerts are needed.
+With these settings, three consecutive DOWN observations can take approximately 10–15 minutes from an actual failure; recovery is reported on the next successful sync. Unchanged Push states are refreshed halfway through the heartbeat window, or earlier if waiting for the next sync would leave less than half a `sync_interval` before the timeout. A cycle that fails completely is retried after at most about 60 seconds. Repeated failures or long delays can still cause Kuma to time out. A longer heartbeat window also delays detection of Discovery outages. Choose these values based on how quickly alerts are needed.
 
 `log_level` accepts `debug`, `info` (default), `warning`, and `error`; it controls the app logger and takes effect when options are read. Debug output may contain device details, so review logs before sharing. Existing configurations keep the previous defaults.
 
