@@ -73,6 +73,28 @@ class PushReliabilityTests(unittest.TestCase):
             self.assertFalse(push(False))
         self.assertEqual([c.args[2] for c in sent.call_args_list], [True, True, False])
 
+    def test_long_sync_interval_refreshes_every_cycle_despite_jitter(self):
+        # 600 s sync / 1200 s window: the next cycle starts at 599 s, not 600 s.
+        state = {'_push_status_cache': {'sample': {'up': True, 'last_push': 1000}}}
+        with patch.object(RT, "push_status") as send, patch.object(app.time, 'time', return_value=1599):
+            self.assertTrue(RT.push_status_if_needed('http://example.invalid', {'name': 'sample'},
+                                                     True, 'test', True, state, 1200, 600))
+        send.assert_called_once()
+
+    def run_one_failed_cycle(self, sync_interval):
+        with patch.object(app, 'read_options', return_value={'log_level': 'info', 'sync_interval': sync_interval}), \
+             patch.object(app, 'sync_once', side_effect=TimeoutError), \
+             patch.object(app.options_migration, 'migrate', return_value=False), \
+             patch.object(app.time, 'monotonic', return_value=0), \
+             patch.object(app.time, 'sleep', side_effect=KeyboardInterrupt) as sleep:
+            with self.assertRaises(KeyboardInterrupt):
+                app._run(RT)
+        return sleep.call_args.args[0]
+
+    def test_failed_cycle_is_retried_soon(self):
+        self.assertEqual(self.run_one_failed_cycle(600), 60)
+        self.assertEqual(self.run_one_failed_cycle(30), 30)
+
     def test_clock_rollback_forces_heartbeat(self):
         state = {'_push_status_cache': {'sample': {'up': True, 'last_push': 1000}}}
         with patch.object(RT, "push_status") as send, patch.object(app.time, 'time', return_value=900):
