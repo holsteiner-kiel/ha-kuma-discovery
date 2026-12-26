@@ -217,7 +217,16 @@ Home Connect Local (`homeconnect_ws`) creates one `Home Connect Local: ` Ping
 monitor per physical appliance using only its own config-entry `data.host`.
 When Local and Cloud describe the same appliance through the same native
 identifier, Local wins and no duplicate Cloud monitor is created. A missing or
-invalid Local host is skipped safely.
+invalid Local host is skipped safely; an existing Ping monitor then keeps its
+last address.
+
+Since 3.1.3 each local appliance also gets a Push monitor based on the enabled
+native Connectivity binary sensor, because Ping cannot tell whether Home
+Assistant is actually connected. Its name ends with the entity's name in Home
+Assistant, for example `Connection` or `Verbindung`. It does not depend on the
+host. `on` is UP; `off`, `unavailable` and `unknown` follow the normal DOWN grace
+(`push_down_grace_cycles`), and recovery is immediate. If the entity is disabled,
+only the Ping monitor is used.
 
 Home Connect Cloud (`home_connect`) creates a `Home Connect: ` Push monitor only
 for an enabled native Connectivity binary sensor. It uses the integration's

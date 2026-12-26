@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.3
+
+### Fixed
+- Home Connect Local: a lost connection between Home Assistant and an appliance was not reported, because only a Ping monitor existed and the appliance kept answering on the network. Each appliance now also gets a Push monitor based on the integration's Connectivity binary sensor, named after it (for example `Home Connect Local: Dishwasher Connection`). The usual DOWN grace applies. It also works when the integration has no usable local address, for example a public IPv6 address.
+
+The existing Ping monitor is unchanged. One new Push monitor per appliance is created automatically.
+
 ## 3.1.2
 
 ### Fixed
