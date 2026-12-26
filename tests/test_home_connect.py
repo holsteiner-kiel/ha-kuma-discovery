@@ -17,6 +17,11 @@ class HomeConnectTests(unittest.TestCase):
         self.devices.append({"id": "local-device-" + serial, "name_by_user": title,
                              "config_entries": [entry_id],
                              "identifiers": [["homeconnect_ws", serial]]})
+        self.entities.append({"entity_id": "binary_sensor.local_" + serial,
+                              "device_id": "local-device-" + serial, "platform": "homeconnect_ws",
+                              "original_device_class": "connectivity", "original_name": "Verbindung",
+                              "unique_id": serial + "-connection"})
+        self.states.append({"entity_id": "binary_sensor.local_" + serial, "state": "on"})
 
     def cloud(self, serial="serial-1", state="on", name="NEFF Dishwasher", connectivity=True):
         entry_id, device_id = "cloud-entry", "cloud-device-" + serial
@@ -34,9 +39,10 @@ class HomeConnectTests(unittest.TestCase):
         with patch.object(RT, "ha_websocket") as ws, \
              patch.object(RT, "config_entry_hosts", return_value={}):
             def call(command):
-                if command["type"] == "config_entries/get":
-                    return self.local_entries
-                return self.devices
+                return {"config_entries/get": self.local_entries,
+                        "config/device_registry/list": self.devices,
+                        "config/entity_registry/list": self.entities,
+                        "get_states": self.states}[command["type"]]
             ws.return_value.__enter__.return_value.call.side_effect = call
             return registry.discover_home_connect_local(RT)
 
@@ -77,6 +83,39 @@ class HomeConnectTests(unittest.TestCase):
                 with self.assertLogs(app.LOG, level="INFO") as logs:
                     self.assertEqual(self.discover_local()["devices"], [])
                 self.assertNotIn("secret", "\n".join(logs.output))
+
+    def test_local_connection_is_found_without_usable_host(self):
+        self.local(host="2001:4860:4860::8888")
+        self.states[0]["state"] = "off"
+        data = self.discover_local()
+        self.assertEqual(data["devices"], [])
+        self.assertEqual(data["connections"], [{
+            "appliance_id": "serial-1", "name": "NEFF Dishwasher", "label": "Verbindung",
+            "entity_id": "binary_sensor.local_serial-1", "state": "off", "up": False}])
+        self.states.clear()
+        self.assertEqual(self.discover_local()["connections"][0]["state"], "unknown")
+        self.entities[0]["disabled_by"] = "user"
+        self.assertEqual(self.discover_local()["connections"], [])
+
+    def test_local_connection_sync_reports_down_while_ping_stays(self):
+        self.local()
+        opts = {"homeconnect_local_monitor_prefix": "Home Connect Local: ",
+                "homeconnect_local_ping_interval": 60, "homeconnect_local_max_retries": 2,
+                "heartbeat_interval": 1200, "sync_interval": 600, "push_down_grace_cycles": 2,
+                "kuma_url": "http://example.invalid", "verify_ssl": True}
+        state = {}
+        with patch.object(RT, "ensure_ping_monitor") as ping, \
+             patch.object(RT, "ensure_push_monitor", return_value={"id": 1}) as push, \
+             patch.object(RT, "push_status_if_needed") as send:
+            for observed in ("on", "off", "on", "off", "unavailable", "on"):
+                self.states[0]["state"] = observed
+                data = self.discover_local()
+                with patch.object(registry, "discover_home_connect_local", return_value=data):
+                    registry.sync_home_connect_local(RT, opts, Mock(), [], [], state)
+        self.assertEqual([call.args[2] for call in send.call_args_list],
+                         [True, True, True, True, False, True])
+        self.assertEqual(ping.call_count, 6)
+        self.assertEqual(push.call_args.args[2], "Home Connect Local: NEFF Dishwasher Verbindung")
 
     def test_local_host_falls_back_to_matching_config_entry_storage(self):
         self.local(host="")

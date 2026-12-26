@@ -316,7 +316,8 @@ def discover_home_connect_local(rt):
 def sync_home_connect_local(rt, opts, api, monitors, default_notification_ids, state):
     integration_home_connect.sync_home_connect_local(
         opts, api, monitors, default_notification_ids, state,
-        partial(discover_home_connect_local, rt), rt.ensure_ping_monitor, rt.log,
+        partial(discover_home_connect_local, rt), rt.ensure_ping_monitor, rt.ensure_push_monitor,
+        push_state.push_effective_up, rt.push_status_if_needed, rt.log,
     )
 
 
